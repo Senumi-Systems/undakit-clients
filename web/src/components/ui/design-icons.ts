@@ -1,0 +1,56 @@
+// Icon paths copied from the design (html/WS-App.dc.html). Each icon is one path on a 20x20 grid,
+// drawn with stroke="currentColor" by DesignIcon.
+export const designIconPaths = {
+  sort: 'M7 4v12M4 7l3-3 3 3M13 16V4M10 13l3 3 3-3',
+  columns: 'M3 4h14v12H3zM8 4v12M13 4v12',
+  // The drag handle of a list row (html/WS-Lists.dc.html columns popover): six dots.
+  grip: 'M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01',
+  rowsComfortable: 'M7 5h10M7 10h10M7 15h10M3.5 5h.01M3.5 10h.01M3.5 15h.01',
+  rowsCompact: 'M4 5h12M4 9h12M4 13h8',
+  plus: 'M10 4v12M4 10h12',
+  table: 'M3 4h14v12H3zM3 8h14M3 12h14M8 4v12',
+  cards: 'M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z',
+  check: 'M4 10l4 4 8-8',
+  minus: 'M5 10h10',
+  search: 'M9 3a6 6 0 1 1 0 12a6 6 0 1 1 0-12M13.5 13.5L17 17',
+  close: 'M5 5l10 10M15 5L5 15',
+  lock: 'M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3',
+  fx: 'M9 4c-2 0-2 2-2 4v6c0 2-1 3-3 3M5 9h5M11 9l5 6M16 9l-5 6',
+  trash: 'M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11',
+  user: 'M10 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3.5 17a6.5 6.5 0 0 1 13 0',
+  receipt: 'M5 3h10v14l-2-1.5L11 17l-2-1.5L7 17l-2-1.5zM8 7h4M8 10h4',
+  kanban: 'M3 4h4v12H3zM8 4h4v8H8zM13 4h4v10h-4z',
+  cal: 'M3 5h14v12H3zM3 9h14M7 3v4M13 3v4',
+  cart: 'M3 4h2l2 9h9l2-6H6M8 17h.01M15 17h.01',
+  box: 'M3 6l7-3 7 3v8l-7 3-7-3zM3 6l7 3 7-3',
+  move: 'M4 7h12l-3-3M16 13H4l3 3',
+  truck: 'M2 6h10v8H2zM12 9h4l2 3v2h-6M5 16h.01M15 16h.01',
+  book: 'M4 4h5a2 2 0 0 1 2 2v11a2 2 0 0 0-2-2H4zM16 4h-5a2 2 0 0 0-2 2v11a2 2 0 0 1 2-2h5z',
+  cash: 'M2 5h16v10H2zM10 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  users: 'M7 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 17a5 5 0 0 1 10 0M13 9a3 3 0 1 0 0-6M18 17a5 5 0 0 0-4-4.9',
+  lead: 'M10 3l2 5h5l-4 3 1.5 5L10 13l-4.5 3L7 11 3 8h5z',
+  case: 'M3 7h14v9H3zM7 7V4h6v3',
+  folder: 'M3 5h5l2 2h7v9H3z',
+  chart: 'M3 17h14M6 14V9M10 14V5M14 14v-3',
+  note: 'M4 4h12v9l-3 3H4zM13 16v-3h3',
+  tag: 'M3 3h7l7 7-7 7-7-7zM7 7h.01',
+  pay: 'M4 10l4 4 8-8',
+  flag: 'M4 17V3M4 4h10l-2 3 2 3H4',
+  doc: 'M5 2h7l3 3v13H5zM12 2v3h3',
+  image: 'M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4M13 7.5h.01',
+  expense: 'M2 5h16v10H2zM10 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  adjust: 'M3 6l7-3 7 3v8l-7 3-7-3zM3 6l7 3 7-3',
+  disc: 'M15 5L5 15M6.5 5a1.5 1.5 0 1 0 0 .01M13.5 15a1.5 1.5 0 1 0 0 .01',
+  home: 'M3 9l7-6 7 6v8H3z',
+  link: 'M8 12l4-4M7 9l-2 2a3 3 0 0 0 4 4l2-2M13 11l2-2a3 3 0 0 0-4-4L9 7',
+  // The design's inline chevron (html/WS-App.dc.html column popover).
+  chevronDown: 'M5 8l5 5 5-5',
+  // The dashboard glyph of the report picker (html/WS-Explore picker rows): four tiles.
+  dashboard: 'M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z',
+  // The record panel's previous-record arrow (html/WS-App.dc.html data-ws-panel).
+  chevronUp: 'M5 12l5-5 5 5',
+  // The list pager's previous arrow (html/WS-Lists.dc.html big-list); next is the same arrow turned 180 degrees.
+  chevronLeft: 'M12 4l-6 6 6 6',
+} as const
+
+export type DesignIconName = keyof typeof designIconPaths

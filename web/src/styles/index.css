@@ -1,0 +1,636 @@
+@import "tailwindcss";
+@import "franken-ui/css/franken-ui.css";
+@import "tw-animate-css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Touch chrome: coarse pointers (phones, tablets at any width) and phone-width windows. Controls that sit beside the register use `touch:` to reach 48px; mouse desktops keep their density. */
+@custom-variant touch {
+  @media (pointer: coarse) { @slot; }
+  @media (max-width: 767px) { @slot; }
+}
+
+@variant dark (&:is(.dark *));
+
+/* Shell breakpoints (viewport widths). tablet: 761px and up is desktop chrome; desk: 1024px and up shows the sidebar. */
+@theme {
+  --breakpoint-tablet: 761px;
+  --breakpoint-desk: 1024px;
+}
+
+:root {
+  --undakit-mobile-topbar-height: 52px;
+  --undakit-mobile-bottom-bar-height: 64px;
+  --undakit-mobile-touch-target: 44px;
+  --undakit-mobile-field-height: 48px;
+  --undakit-mobile-button-height: 48px;
+  --undakit-mobile-ask-button-size: 52px;
+  --background: var(--ws-surface);
+  --foreground: var(--ws-ink);
+  --card: var(--ws-paper);
+  --card-foreground: var(--ws-ink);
+  --popover: var(--ws-paper);
+  --popover-foreground: var(--ws-ink);
+  --primary: var(--ws-action);
+  --primary-foreground: var(--ws-paper);
+  /* Tenant branding sets --primary-text-light/-dark (see tenant-experience.tsx); text-brand reads --primary-text. */
+  --primary-text: var(--primary-text-light, var(--primary));
+  --secondary: var(--ws-surface-2);
+  --secondary-foreground: var(--ws-ink);
+  --muted: var(--ws-surface-2);
+  /* 4.5:1 AA on muted/accent/secondary and on primary/10 tints (was 0.556: 4.34:1 on muted, 4.01:1 on tints) */
+  --muted-foreground: var(--ws-ink-3);
+  --accent: var(--ws-sel);
+  --accent-foreground: var(--ws-ink);
+  --destructive: var(--ws-red);
+  --destructive-foreground: var(--ws-paper);
+  --border: var(--ws-line);
+  --input: var(--ws-line-control);
+  --ring: var(--ws-accent);
+  --radius: 0.5rem;
+
+  --status-default: oklch(0.8 0.02 260);
+  --status-success: oklch(0.6 0.18 150);
+  --status-warning: oklch(0.75 0.15 85);
+  --status-danger: oklch(0.55 0.2 25);
+  --status-info: oklch(0.65 0.15 245);
+  --chart-1: var(--ws-line-strong);
+  --chart-2: var(--ws-ink-3);
+  --chart-3: var(--ws-ink-2);
+  --chart-4: var(--ws-slate);
+  --chart-5: var(--ws-ink);
+  --sidebar: var(--ws-surface-2);
+  --sidebar-foreground: var(--ws-ink);
+  --sidebar-primary: var(--ws-action);
+  --sidebar-primary-foreground: var(--ws-paper);
+  --sidebar-accent: var(--ws-sel);
+  --sidebar-accent-foreground: var(--ws-ink);
+  --sidebar-border: var(--ws-line);
+  --sidebar-ring: var(--ws-accent);
+
+  /* Workspace design tokens (designer's system). Exposed as bg-ws-* / text-ws-* in @theme inline. */
+  --ws-paper: #FFFFFF;
+  --ws-paper-35: rgba(255, 255, 255, .35);
+  --ws-surface: #FFFFFF;
+  --ws-surface-2: #F7F8FA;
+  --ws-ink: #0F0F12;
+  --ws-ink-2: #3A3A42;
+  --ws-ink-3: #5C5C66;
+  --ws-line: #E7E9ED;
+  --ws-line-faint: #F1F2F5;
+  --ws-line-2: #DADDE3;
+  --ws-line-strong: #B9BDC6;
+  --ws-line-control: #84848C;
+  --ws-line-frame: #D5D8DE;
+  --ws-skeleton: #F2F4F7;
+  --ws-accent: #6495ED;
+  --ws-success-ink: #1E6B3A;
+  --ws-success-tint: #E3F3E8;
+  --ws-amber-ink: #7A4A00;
+  --ws-amber-tint: #FDEFD3;
+  --ws-red-ink: #8A1C12;
+  --ws-info-ink: #2A4A8C;
+  --ws-info-tint: #E6EDFC;
+  --ws-red: #B42318;
+  --ws-red-tint: #FDE7E4;
+  --ws-slate: #45454F;
+  --ws-slate-tint: #F0F1F4;
+  --ws-sel: #EEF3FD;
+  --ws-on-accent: #0F0F12;
+  --ws-action: #0F0F12;
+  --ws-action-busy: #4A4A52;
+  --ws-red-wash: #FFF4F2;
+  --ws-focus-row: #F3F6FD;
+  --ws-radius-card: 12px;
+  --ws-canvas: #F4F5F7;
+  --ws-shade-1: rgba(15,15,18,0.06);
+  --ws-shade-2: rgba(15,15,18,0.08);
+  --ws-shade-3: rgba(15,15,18,0.12);
+  --ws-skeleton-hi: #FFFFFF;
+  --ws-ease-out: cubic-bezier(0.23,1,0.32,1);
+}
+
+.dark {
+  --background: var(--ws-surface);
+  --foreground: var(--ws-ink);
+  --card: var(--ws-paper);
+  --card-foreground: var(--ws-ink);
+  --popover: var(--ws-paper);
+  --popover-foreground: var(--ws-ink);
+  --primary: var(--ws-action);
+  --primary-foreground: var(--ws-paper);
+  --primary-text: var(--primary-text-dark, var(--primary));
+  --secondary: var(--ws-surface-2);
+  --secondary-foreground: var(--ws-ink);
+  --muted: var(--ws-surface-2);
+  --muted-foreground: var(--ws-ink-3);
+  --accent: var(--ws-sel);
+  --accent-foreground: var(--ws-ink);
+  --destructive: var(--ws-red);
+  --destructive-foreground: var(--ws-paper);
+  --border: var(--ws-line);
+  --input: var(--ws-line-control);
+  --ring: var(--ws-accent);
+  --chart-1: var(--ws-line-strong);
+  --chart-2: var(--ws-ink-3);
+  --chart-3: var(--ws-ink-2);
+  --chart-4: var(--ws-slate);
+  --chart-5: var(--ws-ink);
+  --sidebar: var(--ws-surface-2);
+  --sidebar-foreground: var(--ws-ink);
+  --sidebar-primary: var(--ws-action);
+  --sidebar-primary-foreground: var(--ws-paper);
+  --sidebar-accent: var(--ws-sel);
+  --sidebar-accent-foreground: var(--ws-ink);
+  --sidebar-border: var(--ws-line);
+  --sidebar-ring: var(--ws-accent);
+
+  --ws-paper: #18181D;
+  --ws-paper-35: rgba(15, 15, 18, .3);
+  --ws-surface: #0F0F12;
+  --ws-surface-2: #141418;
+  --ws-ink: #F4F4F0;
+  --ws-ink-2: #CFCFC8;
+  --ws-ink-3: #A4A49D;
+  --ws-line: #2C2C33;
+  --ws-line-faint: #232329;
+  --ws-line-2: #34343C;
+  --ws-line-strong: #4A4A53;
+  --ws-line-control: #7A7A84;
+  --ws-line-frame: #3A3A42;
+  --ws-skeleton: #24242B;
+  --ws-accent: #6495ED;
+  --ws-success-ink: #8FD5A6;
+  --ws-success-tint: #17301F;
+  --ws-amber-ink: #F1C46E;
+  --ws-amber-tint: #3B2C12;
+  --ws-red-ink: #FFB4AB;
+  --ws-info-ink: #A8C2F7;
+  --ws-info-tint: #1F2B45;
+  --ws-red: #FF8B7E;
+  --ws-red-tint: #45201C;
+  --ws-slate: #CFCFD6;
+  --ws-slate-tint: #26262D;
+  --ws-sel: #1C2538;
+  --ws-on-accent: #0F0F12;
+  --ws-action: #F4F4F0;
+  --ws-action-busy: #A4A49D;
+  --ws-red-wash: #3A1B18;
+  --ws-focus-row: #1A2030;
+  --ws-canvas: #0B0B0D;
+  --ws-shade-1: rgba(0,0,0,0.35);
+  --ws-shade-2: rgba(0,0,0,0.4);
+  --ws-shade-3: rgba(0,0,0,0.5);
+  --ws-skeleton-hi: #2E2E36;
+}
+
+/* Shared page hierarchy: pages vary by task, not by arbitrary spacing. */
+.undakit-page-frame {
+  width: 100%;
+  margin-inline: auto;
+  padding: 16px 20px 32px;
+}
+.undakit-page-frame--wide { width: 100%; }
+.undakit-page-frame--full { width: 100%; }
+.undakit-page-frame > * + * { margin-top: 16px; }
+.undakit-page-frame.undakit-page-frame--flush > * + * { margin-top: 0; }
+/* An open record at split width takes a 600px column on the right; the list keeps 20px before it (record panel R4). */
+.undakit-page-frame.undakit-page-frame--record-split { padding-right: calc(600px + 20px); }
+.undakit-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+.undakit-page-eyebrow {
+  margin: 0 0 6px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .16em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.undakit-page-title {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  line-height: 1.2;
+}
+.undakit-page-description {
+  max-width: 68ch;
+  margin: 6px 0 0;
+  color: var(--ws-ink-3);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.undakit-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.undakit-search-surface {
+  border-style: solid;
+  background: color-mix(in srgb, var(--muted) 34%, var(--card));
+}
+
+:root {
+  --color-accent-orange: var(--primary);
+  --undakit-chart-1: var(--chart-1);
+  --undakit-chart-2: #0f766e;
+  --undakit-chart-3: #b45309;
+  --undakit-chart-4: #0891b2;
+  --undakit-chart-5: #64748b;
+}
+
+@theme inline {
+  /* text-brand: the tenant primary as TEXT (readable variant); the raw fill utility is for backgrounds only. */
+  --color-brand: var(--primary-text);
+  --font-heading: var(--font-sans);
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --color-accent-orange: var(--primary);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-ws-paper: var(--ws-paper);
+  --color-ws-surface: var(--ws-surface);
+  --color-ws-surface-2: var(--ws-surface-2);
+  --color-ws-ink: var(--ws-ink);
+  --color-ws-ink-2: var(--ws-ink-2);
+  --color-ws-ink-3: var(--ws-ink-3);
+  --color-ws-line: var(--ws-line);
+  --color-ws-line-faint: var(--ws-line-faint);
+  --color-ws-line-2: var(--ws-line-2);
+  --color-ws-line-strong: var(--ws-line-strong);
+  --color-ws-line-control: var(--ws-line-control);
+  --color-ws-line-frame: var(--ws-line-frame);
+  --color-ws-skeleton: var(--ws-skeleton);
+  --color-ws-accent: var(--ws-accent);
+  --color-ws-success-ink: var(--ws-success-ink);
+  --color-ws-success-tint: var(--ws-success-tint);
+  --color-ws-amber-ink: var(--ws-amber-ink);
+  --color-ws-amber-tint: var(--ws-amber-tint);
+  --color-ws-red-ink: var(--ws-red-ink);
+  --color-ws-info-ink: var(--ws-info-ink);
+  --color-ws-info-tint: var(--ws-info-tint);
+  --color-ws-red: var(--ws-red);
+  --color-ws-red-tint: var(--ws-red-tint);
+  --color-ws-slate: var(--ws-slate);
+  --color-ws-slate-tint: var(--ws-slate-tint);
+  --color-ws-red-wash: var(--ws-red-wash);
+  --color-ws-action-busy: var(--ws-action-busy);
+  --color-ws-focus-row: var(--ws-focus-row);
+  --color-ws-sel: var(--ws-sel);
+  --color-ws-on-accent: var(--ws-on-accent);
+  --color-ws-action: var(--ws-action);
+  --color-ws-canvas: var(--ws-canvas);
+  --color-ws-shade-1: var(--ws-shade-1);
+  --color-ws-shade-2: var(--ws-shade-2);
+  --color-ws-shade-3: var(--ws-shade-3);
+  --color-ws-skeleton-hi: var(--ws-skeleton-hi);
+  --radius-ws-card: var(--ws-radius-card);
+  /* Design book radius steps (ds-tokens "Radius"): 4 / 6 / 8 / 12 / 16 / 999. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  /* Hide browser number input spinners */
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: currentColor;
+    caret-color: currentColor;
+    transition: background-color 9999s ease-in-out 0s;
+  }
+  /* Buttons and links: a keyboard-only 2 px ink outline, offset 2, and no halo. */
+  :focus-visible {
+    outline: 2px solid var(--ws-ink);
+    outline-offset: 2px;
+  }
+  /* Fields: the border turns accent and a soft 3 px glow sits on the same radius. No outline. */
+  input:not([type='checkbox']):not([type='radio']):not([type='button']):not([type='submit']):not([type='reset']):not([type='range']):focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+    border-color: var(--ws-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-accent) 25%, transparent);
+  }
+  /* Phones: inputs are 16 px so iOS does not zoom on focus. */
+  @media (max-width: 640px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']),
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
+}
+
+/* Legacy focus utility names remain in a few generated views; their visible
+   color must still follow the tenant theme rather than Undakit's old orange. */
+.focus-visible\:outline-orange-400:focus-visible,
+.focus-visible\:outline-orange-500:focus-visible {
+  outline-color: var(--ring) !important;
+}
+
+/* Enterprise presentation layer for generated Franken UI. The components
+   remain UIkit/Franken primitives; this only establishes Undakit's product skin. */
+.undakit-generated-ui {
+  --uk-global-muted-color: #64748b;
+  color: #0f172a;
+}
+.undakit-generated-ui .undakit-franken-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px rgb(15 23 42 / 0.05);
+}
+.undakit-generated-ui .undakit-franken-table { border-collapse: separate; border-spacing: 0; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.undakit-generated-ui .undakit-franken-table thead { background: #f8fafc; }
+.undakit-generated-ui .undakit-franken-table th { color: #64748b; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.undakit-generated-ui .undakit-franken-table td { color: #1e293b; font-size: 13px; }
+.undakit-generated-ui .undakit-franken-table tbody tr:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.undakit-status { display: inline-flex; border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 600; line-height: 1; }
+.undakit-status-active { background: #dcfce7; color: #166534; }
+.undakit-status-inactive { background: #f1f5f9; color: #475569; }
+
+.undakit-generated-ui.dark { color: #e2e8f0; }
+.undakit-generated-ui.dark .undakit-franken-card { border-color: #334155; background: #172033; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.undakit-generated-ui.dark .undakit-franken-table { border-color: #334155; background: #172033; }
+.undakit-generated-ui.dark .undakit-franken-table thead { background: #1e293b; }
+.undakit-generated-ui.dark .undakit-franken-table th { color: #94a3b8; }
+.undakit-generated-ui.dark .undakit-franken-table td { color: #e2e8f0; }
+.undakit-brand-dark .bg-blue-600 { background-color: var(--primary); }
+.undakit-brand-dark .text-blue-600 { color: var(--primary-text); }
+.undakit-brand-dark .undakit-generated-ui.dark .uk-button-primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.undakit-brand-dark .undakit-generated-ui.dark .uk-button-primary:hover { background: color-mix(in srgb, var(--primary) 86%, white); }
+.undakit-franken-theme { --undakit-orange: var(--primary); --undakit-orange-hover: color-mix(in srgb, var(--primary) 86%, white); --undakit-ink: var(--primary-foreground); --undakit-surface: var(--card); --undakit-border: var(--border); --undakit-text: var(--foreground); --undakit-muted: var(--muted-foreground); }
+.undakit-franken-theme .uk-button-primary { background: var(--undakit-orange); border-color: var(--undakit-orange); color: var(--undakit-ink); }
+.undakit-franken-theme .uk-button-primary:hover { background: var(--undakit-orange-hover); border-color: var(--undakit-orange-hover); }
+.undakit-franken-theme .uk-input:focus, .undakit-franken-theme .uk-select:focus, .undakit-franken-theme .uk-textarea:focus { border-color: var(--undakit-orange); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 20%, transparent); }
+.undakit-franken-chart { min-height: 220px; }
+.undakit-franken-chart .apexcharts-canvas { margin-inline: auto; }
+.undakit-franken-chart .apexcharts-gridline { opacity: .72; }
+.undakit-franken-chart .apexcharts-xaxis-label,
+.undakit-franken-chart .apexcharts-yaxis-label { fill: var(--muted-foreground) !important; }
+.undakit-franken-chart .apexcharts-tooltip { border: 1px solid var(--border) !important; border-radius: 8px !important; background: var(--popover) !important; color: var(--popover-foreground) !important; box-shadow: 0 8px 24px rgb(0 0 0 / .16); }
+.undakit-franken-chart .apexcharts-tooltip-title { border-bottom: 1px solid var(--border) !important; background: var(--muted) !important; color: var(--foreground) !important; }
+.undakit-franken-chart .apexcharts-tooltip-text-y-label,
+.undakit-franken-chart .apexcharts-tooltip-text-y-value { color: var(--popover-foreground) !important; }
+.undakit-franken-chart .apexcharts-legend-text { color: var(--muted-foreground) !important; }
+.undakit-franken-chart .apexcharts-radialbar-track path,
+.undakit-franken-chart .apexcharts-pie-series path { stroke: var(--card); }
+.undakit-settings-tab-panel > .undakit-page-frame {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+/* Cards: one quiet style for every card in the app. Titles 15 px semibold ink; descriptions 13 px ink-3. */
+.uk-card-title { font-size: 15px; font-weight: 600; color: var(--ws-ink); }
+.uk-text-meta { font-size: 13px; color: var(--ws-ink-3); }
+/* Cards inside a settings panel: a hairline border, 12 px radius, no shadow, paper fill, 16-20 px padding. */
+.undakit-settings-tab-panel .uk-card {
+  border: 1px solid var(--ws-line);
+  border-radius: 12px;
+  box-shadow: none;
+  background: var(--ws-paper);
+}
+.undakit-settings-tab-panel .uk-card-header,
+.undakit-settings-tab-panel .uk-card-body,
+.undakit-settings-tab-panel .uk-card-footer { padding: 16px 20px; }
+/* The settings header's actions sit on the right of the section title; an empty slot takes no room. */
+.undakit-settings-header-actions:empty { display: none; }
+.undakit-settings-tab-panel > .undakit-page-frame > * + * { margin-top: 24px; }
+.undakit-settings-tab-panel > .undakit-page-frame > header.undakit-page-header > div:first-child { display: none; }
+.undakit-settings-tab-panel > .undakit-page-frame > header.undakit-page-header:has(> div:only-child) { display: none; }
+.undakit-settings-tab-panel > .undakit-page-frame > header.undakit-page-header:has(> div:only-child) + * { margin-top: 0; }
+.undakit-settings-workbench { height: calc(100dvh - 17rem); min-height: 20rem; }
+.undakit-settings-workbench--minimum { height: auto; min-height: calc(100dvh - 17rem); }
+@media (max-width: 640px) {
+  .undakit-settings-tab-panel > .undakit-page-frame { padding-top: 24px; }
+  .undakit-settings-workbench { height: calc(100dvh - 15rem); min-height: 16rem; }
+  .undakit-settings-workbench--minimum { height: auto; min-height: calc(100dvh - 15rem); }
+  .undakit-franken-chart { min-height: 190px; }
+  .undakit-franken-chart .apexcharts-canvas,
+  .undakit-franken-chart svg { max-width: 100%; }
+  .undakit-franken-chart .apexcharts-tooltip { max-width: calc(100vw - 32px); }
+  .undakit-franken-chart .apexcharts-legend { padding: 0 4px; }
+  .undakit-franken-chart .apexcharts-legend-series { margin-bottom: 2px !important; }
+}
+.undakit-doctype-page.undakit-brand-dark .undakit-step-nav { background: var(--card); border-color: var(--undakit-border); }
+.undakit-doctype-page.undakit-brand-dark .undakit-step-nav .bg-blue-600 { background: var(--undakit-orange); color: var(--undakit-ink); }
+.undakit-doctype-page .undakit-step-nav .bg-blue-600 { background: var(--primary); color: var(--primary-foreground); }
+.undakit-doctype-page .undakit-step-nav button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .undakit-page-frame { padding: 16px 16px 32px; }
+  .undakit-page-frame > * + * { margin-top: 16px; }
+  .undakit-page-header { display: block; }
+  .undakit-page-actions { justify-content: flex-start; margin-top: 16px; }
+  .undakit-studio-insert, .undakit-studio-inspector { display: none; }
+  .undakit-studio-inspector.undakit-studio-inspector-open { display: block; position: fixed; inset: auto 0 0; z-index: 40; max-height: min(75vh, 620px); overflow-y: auto; border-left: 0; border-top: 1px solid var(--border); box-shadow: 0 -20px 50px rgb(0 0 0 / 0.35); }
+  .undakit-brand-dark:has(.undakit-studio-insert) main { grid-template-columns: minmax(0, 1fr); }
+  .undakit-studio-toolbar { overflow-x: auto; white-space: nowrap; }
+  .undakit-studio-toolbar > * { flex-shrink: 0; }
+  .undakit-studio-actions { max-width: 56vw; overflow-x: auto; padding-bottom: 2px; }
+  .undakit-studio-status, .undakit-studio-history { display: none; }
+  .undakit-studio-actions > button { flex-shrink: 0; }
+  .undakit-viewport-label { display: none; }
+  .undakit-studio-toolbar { padding-left: 1rem; padding-right: 1rem; }
+  .undakit-studio-toolbar .undakit-studio-actions button { min-width: 2.25rem; }
+  .undakit-record-table .uk-card-title { margin-bottom: 0.5rem; }
+}
+
+@media (min-width: 641px) and (max-width: 1100px) {
+  .undakit-studio-inspector { display: none; }
+  .undakit-studio-inspector.undakit-studio-inspector-open { display: block; position: fixed; inset: 0 0 0 auto; z-index: 40; width: min(320px, 42vw); overflow-y: auto; border-left: 1px solid var(--border); box-shadow: -20px 0 50px rgb(0 0 0 / 0.28); }
+  .undakit-studio-inspector-open::before { content: ''; position: fixed; inset: 0; z-index: -1; background: rgb(0 0 0 / 0.35); pointer-events: none; }
+}
+
+.undakit-record-table-action { transition: transform 140ms cubic-bezier(.23, 1, .32, 1); }
+@media (hover: hover) and (pointer: fine) {
+  .undakit-record-table-action:active:not(:focus-visible) { transform: scale(.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .undakit-record-table-action { transition: none; }
+}
+
+@keyframes laptop-enter {
+  from { opacity: 0; transform: translate3d(-28px, 14px, 0) rotateX(3deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotateX(0); }
+}
+
+.workspace-laptop-enter { animation: laptop-enter 900ms cubic-bezier(.23,1,.32,1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-laptop-enter { animation: none; }
+}
+
+/* Menus and popovers open with a 140 ms fade and 4 px rise (the design's wsIn). */
+@keyframes ws-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.ws-pop { animation: ws-in 140ms cubic-bezier(.23,1,.32,1) both; }
+
+/* Respect reduced motion everywhere: transitions and animations become instant. */
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Workspace skeleton placeholders: any element with data-skel pulses in the paper tones. */
+[data-skel] {
+  background: linear-gradient(90deg, var(--ws-skeleton) 25%, var(--ws-skeleton-hi) 50%, var(--ws-skeleton) 75%);
+  background-size: 200% 100%;
+  border-radius: 6px;
+  animation: ws-shim 1.2s linear infinite;
+}
+@keyframes ws-shim {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-skel] { animation: none; }
+}
+
+/* Register shortcut hints: shown on buttons only where a physical keyboard is likely (wide, fine pointer). */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  /* A button that already renders its own Kbd (Button kbd=) keeps that cap; this hint is for the rest. */
+  [data-register-layout] [data-shortcut-key]:not(:has(kbd))::after {
+    content: attr(data-shortcut-key);
+    margin-left: 0.5rem;
+    padding: 0 0.3rem;
+    border: 1px solid currentColor;
+    border-radius: 0.25rem;
+    font: 0.65rem/1.1rem ui-monospace, monospace;
+    opacity: 0.7;
+  }
+}
+
+/* Sideways scroller for a row of tiles: keyboard and wheel scroll, no visible bar. */
+.ws-scroll-row { scrollbar-width: none; }
+.ws-scroll-row::-webkit-scrollbar { display: none; }
+
+/* Top-bar popovers and the menu drawer enter with a short slide; reduced motion shows them at once. */
+@keyframes ws-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ws-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+/* A board card that a move has just landed: fades in (opacity only, 160 ms). */
+@keyframes ws-card-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ws-drawer {
+  from { opacity: 0; transform: translateX(-24px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Row density: record tables read these vars (comfortable by default, compact on request). */
+:root {
+  --ws-row-h: 40px;
+  --ws-cell-px: 12px;
+}
+[data-density='compact'] {
+  --ws-row-h: 32px;
+  --ws-cell-px: 10px;
+}
+
+/* Type scale from the design book. ws-text-display is documentation only: page titles use undakit-page-title (20 px). */
+@utility ws-text-display { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+@utility ws-text-title { font-size: 22px; font-weight: 700; }
+@utility ws-text-heading { font-size: 18px; font-weight: 700; }
+@utility ws-text-subheading { font-size: 15px; font-weight: 700; }
+@utility ws-text-body { font-size: 14px; font-weight: 400; line-height: 1.5; }
+@utility ws-text-small { font-size: 13px; font-weight: 400; }
+@utility ws-text-caption { font-size: 12px; font-weight: 600; }
+@utility ws-text-mono { font-family: var(--font-mono); font-size: 12px; }
+
+/* Workspace buttons: a quiet darkening on hover, mouse and trackpad only. */
+@media (hover: hover) and (pointer: fine) {
+  .ws-btn:not(:disabled):hover { filter: brightness(.94); }
+}
+
+/* Toast countdown: the bar shrinks over the toast's life; pausing the animation pauses the timer. */
+@keyframes ws-toast-count { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.ws-toast-count { transform-origin: left; animation-name: ws-toast-count; animation-timing-function: linear; animation-fill-mode: forwards; }
+
+/* Skeletons stay hidden for 300 ms, then show at once: a fast load never flashes them. */
+@keyframes ws-skel-show { from { opacity: 0; } to { opacity: 1; } }

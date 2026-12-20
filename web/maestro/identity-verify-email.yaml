@@ -1,0 +1,15 @@
+url: http://localhost:5174/signup
+name: Verify email and enter workspace setup
+---
+- launchApp
+- runScript:
+    file: scripts/read_verification_link.js
+    env:
+      email: ${MAESTRO_TEST_EMAIL}
+- openLink: ${output.verificationUrl}
+- extendedWaitUntil:
+    visible: "What do you want to keep organized?"
+    timeout: 60000
+- assertVisible: "Workspace setup"
+- assertVisible: "Your records will appear here. Add and edit them directly in the table, like a spreadsheet."
+- assertNotVisible: "What would you like to build today?"

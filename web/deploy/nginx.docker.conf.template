@@ -1,0 +1,134 @@
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# A path-selected tenant must override any stale tenant cookie from a previous
+# workspace while preserving the user's session and CSRF cookies.
+map $http_cookie $undakit_cookies_without_site {
+    default $http_cookie;
+    "~*^(.*?)(?:^|;[[:space:]]*)undakit_site=[^;]*(.*)$" "$1$2";
+}
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    server_tokens off;
+
+    resolver 127.0.0.11 ipv6=off valid=30s;
+    set $undakit_engine_url ${UNDAKIT_ENGINE_URL};
+    set $undakit_cloud_url "${UNDAKIT_CLOUD_URL}";
+
+    gzip on;
+    gzip_static on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location ^~ /assets/ {
+        try_files $uri =404;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    # Cloud services use the same browser origin for cookies and CSRF. Handle
+    # both root API paths and path-selected tenant paths before Engine routes.
+    location ~ ^/s/(?<cloud_tenant>[^/]+)/api/cloud(?:/|$) {
+        if ($undakit_cloud_url = "") { return 404; }
+        rewrite ^/s/[^/]+(/api/cloud(?:/.*)?)$ $1 break;
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_pass $undakit_cloud_url;
+    }
+
+    # The public template and module catalog is served by Cloud too (Settings >
+    # Templates reads it on the UI's own origin). Without this it fell through to
+    # the Engine, which has no site for that host, and the page never loaded.
+    location ^~ /api/public/catalog/ {
+        if ($undakit_cloud_url = "") { return 404; }
+        proxy_http_version 1.1;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass $undakit_cloud_url;
+    }
+
+    location ^~ /api/cloud/ {
+        if ($undakit_cloud_url = "") { return 404; }
+        proxy_http_version 1.1;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_pass $undakit_cloud_url;
+    }
+
+    # Keep /s/<tenant>/api and the Engine's own host: the Engine routes the
+    # tenant from the path, so UNDAKIT_ENGINE_URL may be its public address
+    # behind a proxy that routes by host. The cookie still names the tenant in
+    # the path, so a stale undakit_site from another workspace never wins.
+    location ~ ^/s/(?<engine_tenant>[^/]+)/api(?:/|$) {
+        proxy_http_version 1.1;
+        proxy_set_header Cookie "$undakit_cookies_without_site; undakit_site=$engine_tenant";
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_pass $undakit_engine_url;
+    }
+
+    location ^~ /api/ {
+        proxy_http_version 1.1;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_pass $undakit_engine_url;
+    }
+
+    location ~* \.(?:js|css|map|json|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)$ {
+        try_files $uri =404;
+        expires 1h;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    error_page 404 /404.html;
+    location = /404.html {
+        internal;
+    }
+}

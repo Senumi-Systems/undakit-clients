@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" class="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Workspace</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      :root { color-scheme: light; --undakit-loader-bg: #f8fafc; --undakit-loader-fg: #17202b; --undakit-loader-muted: #64748b; --undakit-loader-accent: #334155; }
+      :root.dark { color-scheme: dark; --undakit-loader-bg: #101417; --undakit-loader-fg: #f8fafc; --undakit-loader-muted: #a4b0bd; --undakit-loader-accent: #94a3b8; }
+      @keyframes spin{to{transform:rotate(360deg)}}
+      .undakit-bootstrap { display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; color:var(--undakit-loader-fg); background:var(--undakit-loader-bg); font-family:ui-sans-serif,system-ui,sans-serif; }
+      .undakit-bootstrap__content { display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
+      .undakit-bootstrap__spinner { width:40px; height:40px; border:3px solid color-mix(in srgb, var(--undakit-loader-fg) 16%, transparent); border-top-color:var(--undakit-loader-accent); border-radius:999px; animation:spin .8s linear infinite; }
+      .undakit-bootstrap__name { font-size:16px; font-weight:650; letter-spacing:-.01em; }
+      .undakit-bootstrap__message { color:var(--undakit-loader-muted); font-size:14px; }
+    </style>
+    <script>
+      (function() {
+        var theme = localStorage.getItem('undakit-ui-theme');
+        if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
+    <script type="speculationrules">
+      {
+        "prefetch": [
+          { "where": { "href_matches": "/workspace/*" }, "eagerness": "immediate" },
+          { "where": { "href_matches": "/assets/*" }, "eagerness": "immediate" }
+        ]
+      }
+    </script>
+    <script id="undakit-runtime-config" type="application/json">
+      {
+        "apiBaseUrl": "/api",
+        "appName": "Undakit",
+        "environment": "embedded"
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root">
+      <div class="undakit-bootstrap">
+        <div class="undakit-bootstrap__content" role="status" aria-live="polite">
+          <div class="undakit-bootstrap__spinner" aria-hidden="true"></div>
+          <span class="undakit-bootstrap__name">Workspace</span>
+          <span class="undakit-bootstrap__message">Preparing your workspace</span>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,55 @@
+/* Agent status glyphs. Motion comes from the design's DS-Agentic board; every rule is scoped to .ag so it cannot leak. */
+.ag { display: block; overflow: visible; }
+.ag * { transform-box: fill-box; transform-origin: center; }
+
+@keyframes ag-dot { 0%, 80%, 100% { opacity: .25; transform: scale(.7); } 40% { opacity: 1; transform: scale(1); } }
+.ag-think circle { animation: ag-dot 1.2s ease-in-out infinite; }
+.ag-think circle:nth-child(2) { animation-delay: .15s; }
+.ag-think circle:nth-child(3) { animation-delay: .3s; }
+
+@keyframes ag-draw { 0% { stroke-dashoffset: 24; } 40%, 100% { stroke-dashoffset: 0; } }
+@keyframes ag-fade { 0%, 20% { opacity: 0; } 40%, 100% { opacity: 1; } }
+.ag-plan .ln { stroke-dasharray: 24; animation: ag-draw 2.4s ease-out infinite; }
+.ag-plan .ln:nth-of-type(2) { animation-delay: .3s; }
+.ag-plan .ln:nth-of-type(3) { animation-delay: .6s; }
+.ag-plan .bx { animation: ag-fade 2.4s ease-out infinite; }
+.ag-plan .bx:nth-of-type(5) { animation-delay: .3s; }
+.ag-plan .bx:nth-of-type(6) { animation-delay: .6s; }
+
+@keyframes ag-spin { to { transform: rotate(360deg); } }
+.ag-run .arc { animation: ag-spin 1s linear infinite; }
+@keyframes ag-step { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+.ag-run .core { animation: ag-step 1s ease-in-out infinite; }
+
+@keyframes ag-halo { 0% { opacity: .55; transform: scale(.75); } 100% { opacity: 0; transform: scale(1.35); } }
+.ag-wait .halo { animation: ag-halo 1.8s ease-out infinite; }
+.ag-wait .halo2 { animation: ag-halo 1.8s ease-out .9s infinite; }
+
+@keyframes ag-caret { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes ag-grow { 0% { transform: scaleX(.1); } 100% { transform: scaleX(1); } }
+.ag-write .w1, .ag-write .w2, .ag-write .w3 { transform-origin: left center; animation: ag-grow 1.6s ease-out infinite alternate; }
+.ag-write .w2 { animation-delay: .25s; }
+.ag-write .w3 { animation-delay: .5s; }
+.ag-write .caret { animation: ag-caret 1s steps(1) infinite; }
+
+/* Final states play once on arrival and then hold still (animation-fill-mode: both keeps the end frame). */
+@keyframes ag-check { 0% { stroke-dashoffset: 20; } 100% { stroke-dashoffset: 0; } }
+@keyframes ag-ring { 0% { stroke-dashoffset: 76; } 100% { stroke-dashoffset: 0; } }
+.ag-done .ring { stroke-dasharray: 76; animation: ag-ring 1s ease-out 1 both; }
+.ag-done .tick { stroke-dasharray: 20; animation: ag-check .8s ease-out .3s 1 both; }
+
+@keyframes ag-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-2px); } 45% { transform: translateX(2px); } 70% { transform: translateX(-1px); } }
+.ag-err .tri { animation: ag-shake .9s ease-in-out 1 both; }
+
+@keyframes ag-ripple { 0% { opacity: .6; transform: scale(.4); } 100% { opacity: 0; transform: scale(1.6); } }
+.ag-event .rip { animation: ag-ripple 1.6s ease-out 3 both; }
+.ag-event .rip2 { animation: ag-ripple 1.6s ease-out .8s 3 both; }
+@keyframes ag-blink { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+.ag-event .dot { animation: ag-blink 1.6s ease-in-out infinite; }
+
+@keyframes ag-dash { to { stroke-dashoffset: -12; } }
+.ag-queue .path { stroke-dasharray: 3 3; animation: ag-dash 1s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ag, .ag * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; transform: none !important; }
+}

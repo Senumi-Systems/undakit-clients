@@ -1,0 +1,16 @@
+url: http://localhost:5173/signup
+name: Studio signup routes to Cloud account portal
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Create your workspace"
+    timeout: 15000
+- assertVisible: "Full name"
+- assertVisible: "Workspace name"
+- assertVisible: "Email address"
+- assertVisible: "Password"
+- tapOn: "Sign in"
+- assertVisible: "Welcome back"
+- assertVisible: "Sign in"
+- tapOn: "Create account"
+- assertVisible: "Create your workspace"

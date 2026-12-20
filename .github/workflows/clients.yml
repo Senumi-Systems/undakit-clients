@@ -1,0 +1,128 @@
+name: Client checks
+
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'mobile/**'
+      - 'sdk/**'
+      - '.github/workflows/**'
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'mobile/**'
+      - 'sdk/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workspace-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read Engine contract revision
+        id: engine-contract
+        working-directory: web
+        run: |
+          node --input-type=module -e "import { readFileSync } from 'node:fs'; const manifest = readFileSync('src/generated/engine-v2.manifest.ts', 'utf8'); const revision = manifest.match(/sourceRevision: '([a-f0-9]{40})'/)?.[1]; if (!revision) throw new Error('Engine source revision is missing'); process.stdout.write('revision=' + revision + '\\n');" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Senumi-Systems/undakit-engine
+          ref: ${{ steps.engine-contract.outputs.revision }}
+          path: engine
+      - run: bun install --frozen-lockfile
+        working-directory: web
+      - name: Check generated contract against Engine source
+        run: bun run check:contracts
+        working-directory: web
+        env:
+          UNDAKIT_ENGINE_CONTRACT_PATH: ${{ github.workspace }}/engine/contract/generated/engine-v2.ts
+      - run: node scripts/check-engine-contracts-drift.test.mjs
+        working-directory: web
+      - run: bun run typecheck
+        working-directory: web
+      - run: bun run lint:ci
+        working-directory: web
+      - run: bun run test
+        working-directory: web
+      - run: bunx playwright install --with-deps chromium
+        working-directory: web
+      - run: bun run test:layout
+        working-directory: web
+      - run: bun run build
+        working-directory: web
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read Engine contract revision
+        id: engine-contract
+        working-directory: mobile
+        run: |
+          revision=$(sed -n 's/^[[:space:]]*const val sourceRevision = "\([a-f0-9]\{40\}\)"/\1/p' app/src/main/java/com/undakit/mobile/generated/EngineContractManifest.kt)
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          repository: Senumi-Systems/undakit-engine
+          ref: ${{ steps.engine-contract.outputs.revision }}
+          path: engine
+      - name: Check generated contract against Engine source
+        run: python3 scripts/check-engine-contracts.py --engine-root "$GITHUB_WORKSPACE/engine"
+        working-directory: mobile
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - name: Lint, test, and build
+        run: ./gradlew --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+        working-directory: mobile
+
+  typescript-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Read Engine contract revision
+        id: engine-contract
+        working-directory: sdk
+        run: |
+          node --input-type=module -e "import { readFileSync } from 'node:fs'; const manifest = readFileSync('src/generated/manifest.ts', 'utf8'); const revision = manifest.match(/sourceRevision: '([a-f0-9]{40})'/)?.[1]; if (!revision) throw new Error('Engine source revision is missing'); process.stdout.write('revision=' + revision + '\\n');" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Senumi-Systems/undakit-engine
+          ref: ${{ steps.engine-contract.outputs.revision }}
+          path: engine
+      - run: bun install --frozen-lockfile
+        working-directory: sdk
+      - run: bun run check:contracts
+        working-directory: sdk
+        env:
+          UNDAKIT_ENGINE_ROOT: ${{ github.workspace }}/engine
+      - run: bun test src/client.test.ts src/contract-fixtures.test.ts src/generated/engine-v2.test.ts
+        working-directory: sdk
+      - run: bun run build
+        working-directory: sdk
+      - run: bun run lint src/client.ts src/types.ts src/index.ts src/validation.ts src/schema-validation.ts src/client.test.ts src/contract-fixtures.test.ts src/generated/engine-v2.test.ts
+        working-directory: sdk
+      - run: bun run check:example
+        working-directory: sdk

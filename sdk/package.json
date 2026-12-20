@@ -1,0 +1,52 @@
+{
+  "name": "@undakit/extension-sdk",
+  "version": "0.2.0",
+  "description": "TypeScript SDK for building Undakit extensions",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "test": "bun test",
+    "check:contracts": "bun scripts/check-contract-bundle.ts",
+    "check:example": "bunx tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM --skipLibCheck examples/extension-conformance.ts",
+    "test:extension-conformance": "bun examples/extension-conformance.ts",
+    "lint": "neostandard",
+    "lint:fix": "neostandard --fix",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run lint && npm test"
+  },
+  "keywords": [
+    "undakit",
+    "extension",
+    "sdk",
+    "low-code"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Senumi-Systems/undakit-clients.git",
+    "directory": "sdk"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "neostandard": "^0.11.0",
+    "typescript": "^5.7.0"
+  }
+}

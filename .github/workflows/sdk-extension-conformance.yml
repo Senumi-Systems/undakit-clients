@@ -1,0 +1,45 @@
+name: Extension authorization conformance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extension-http-conformance:
+    runs-on: ubuntu-latest
+    environment: engine-contract-conformance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+        working-directory: sdk
+      - run: bun run build
+        working-directory: sdk
+      - run: bun run test:extension-conformance
+        working-directory: sdk
+        env:
+          UNDAKIT_BASE_URL: ${{ vars.UNDAKIT_BASE_URL }}
+          UNDAKIT_SITE_NAME: ${{ vars.UNDAKIT_SITE_NAME }}
+          UNDAKIT_TENANT_ID: ${{ vars.UNDAKIT_TENANT_ID }}
+          UNDAKIT_LEGAL_ENTITY_ID: ${{ vars.UNDAKIT_LEGAL_ENTITY_ID }}
+          UNDAKIT_DENIED_LEGAL_ENTITY_ID: ${{ vars.UNDAKIT_DENIED_LEGAL_ENTITY_ID }}
+          UNDAKIT_EXTENSION_TOKEN: ${{ secrets.UNDAKIT_EXTENSION_TOKEN }}
+          UNDAKIT_REVOKED_EXTENSION_TOKEN: ${{ secrets.UNDAKIT_REVOKED_EXTENSION_TOKEN }}
+          UNDAKIT_QUERY_OWNER_MODULE: ${{ vars.UNDAKIT_QUERY_OWNER_MODULE }}
+          UNDAKIT_QUERY_NAME: ${{ vars.UNDAKIT_QUERY_NAME }}
+          UNDAKIT_QUERY_INPUT_JSON: ${{ vars.UNDAKIT_QUERY_INPUT_JSON }}
+          UNDAKIT_OPERATION_REF: ${{ vars.UNDAKIT_OPERATION_REF }}
+          UNDAKIT_OPERATION_INPUT_SCHEMA_ID: ${{ vars.UNDAKIT_OPERATION_INPUT_SCHEMA_ID }}
+          UNDAKIT_OPERATION_INPUT_SCHEMA_VERSION: ${{ vars.UNDAKIT_OPERATION_INPUT_SCHEMA_VERSION }}
+          UNDAKIT_OPERATION_INPUT_JSON: ${{ vars.UNDAKIT_OPERATION_INPUT_JSON }}
+          UNDAKIT_OPERATION_IDEMPOTENCY_KEY: ${{ vars.UNDAKIT_OPERATION_IDEMPOTENCY_KEY }}
+          UNDAKIT_SECOND_PROVIDER_OPERATION_REF: ${{ vars.UNDAKIT_SECOND_PROVIDER_OPERATION_REF }}
+          UNDAKIT_SECOND_PROVIDER_IDEMPOTENCY_KEY: ${{ vars.UNDAKIT_SECOND_PROVIDER_IDEMPOTENCY_KEY }}
+          UNDAKIT_SECOND_PROVIDER_INPUT_JSON: ${{ vars.UNDAKIT_SECOND_PROVIDER_INPUT_JSON }}
+          UNDAKIT_FORGED_OPERATION_REF: ${{ vars.UNDAKIT_FORGED_OPERATION_REF }}
+          UNDAKIT_PRIVATE_RECORD_PATH: ${{ vars.UNDAKIT_PRIVATE_RECORD_PATH }}
+          UNDAKIT_PRIVATE_RECORD_JSON: ${{ vars.UNDAKIT_PRIVATE_RECORD_JSON }}

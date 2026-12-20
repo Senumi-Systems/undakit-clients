@@ -1,0 +1,18 @@
+url: http://localhost:5173/s/amina-home-desk-uat-4da585/workspace/auth/login?returnTo=%2Fworkspace%2Fsetup
+name: Verified Cloud sign-in and tenant setup return
+---
+- launchApp
+- assertVisible: "Sign in to your workspace"
+- tapOn:
+    id: cloud-email
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn:
+    id: cloud-password
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "What are you organizing?"
+    timeout: 60000
+- assertVisible: "Workspace setup · 1 of 3"
+- assertVisible: "Describe what you’re organizing"
+- assertNotVisible: "What would you like to build today?"

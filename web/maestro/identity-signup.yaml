@@ -1,0 +1,44 @@
+url: http://localhost:5173/signup
+name: Cloud signup to authenticated workspace setup
+---
+- launchApp
+- assertVisible: "Create your workspace"
+- tapOn:
+    id: cloud-full-name
+- inputText: ${MAESTRO_TEST_NAME}
+- assertVisible: ${MAESTRO_TEST_NAME}
+- tapOn:
+    id: cloud-workspace-name
+- inputText: ${MAESTRO_TEST_WORKSPACE}
+- assertVisible: ${MAESTRO_TEST_WORKSPACE}
+- tapOn:
+    id: cloud-email
+- inputText: ${MAESTRO_TEST_EMAIL}
+- assertVisible: ${MAESTRO_TEST_EMAIL}
+- tapOn:
+    id: cloud-password
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- assertVisible: "Password"
+- scrollUntilVisible:
+    element:
+      id: cloud-submit
+    direction: DOWN
+- assertVisible:
+    id: cloud-submit
+- tapOn:
+    id: cloud-submit
+- extendedWaitUntil:
+    visible: "Check your email"
+    timeout: 60000
+- runScript:
+    file: scripts/read_verification_link.js
+    env:
+      email: ${MAESTRO_TEST_EMAIL}
+- openLink: http://localhost:5173/
+- openLink: ${output.verificationUrl}
+- extendedWaitUntil:
+    visible: "What do you want to keep organized?"
+    timeout: 60000
+- assertVisible: "Workspace setup"
+- assertVisible: "Build my workspace"
+- assertNotVisible: "What would you like to build today?"

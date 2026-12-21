@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import PrintPreview from './PrintPreview'
 import { measureFrame } from './print-frame'
 
-const h = vi.hoisted(() => ({ html: vi.fn(), pdf: vi.fn() }))
-vi.mock('@/lib/api/print', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api/print')>()), fetchPrintHtml: h.html, fetchPrintPdf: h.pdf }))
+const h = vi.hoisted(() => ({ html: vi.fn(), pdf: vi.fn(), docx: vi.fn() }))
+vi.mock('@/lib/api/print', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api/print')>()), fetchPrintHtml: h.html, fetchPrintPdf: h.pdf, fetchPrintDocx: h.docx }))
 
 const target = { format: 'invoice', record: 'Sales Invoice', name: 'INV-0418' }
 const show = (paper?: string) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PrintPreview target={target} reference="INV-0418" paper={paper} /></QueryClientProvider>)
@@ -38,6 +38,7 @@ describe('print preview', () => {
   beforeEach(() => {
     h.html.mockResolvedValue('<p>invoice</p>')
     h.pdf.mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }))
+    h.docx.mockResolvedValue(new Blob(['PK'], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
   })
   afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); delete (navigator as { canShare?: unknown }).canShare; delete (navigator as { share?: unknown }).share })
 
@@ -138,5 +139,15 @@ describe('print preview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Share' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Share INV-0418' })).getByRole('button', { name: /^Download PDF/ }))
     await waitFor(() => expect(click).toHaveBeenCalled())
+  })
+
+  it('downloads a DOCX copy of the Engine-rendered document', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:docx'), revokeObjectURL: vi.fn() })
+    show()
+    await sheet()
+    fireEvent.click(screen.getByRole('button', { name: 'Word' }))
+    await waitFor(() => expect(click).toHaveBeenCalled())
+    expect(h.docx).toHaveBeenCalledWith(target)
   })
 })

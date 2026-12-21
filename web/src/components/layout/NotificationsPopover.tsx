@@ -78,6 +78,8 @@ export function NotificationsMenu({ placement, notifications, unreadCount, onMar
       kind="panel"
       label="Notifications"
       width={380}
+      className="h-[min(560px,calc(100dvh-4rem))] overflow-hidden max-tablet:h-[78dvh]"
+      contentClassName="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       trigger={<NotificationTrigger unreadCount={unreadCount} onClick={() => setOpen(!open)} />}
       titleAction={unreadCount > 0 ? (
         <button type="button" onClick={onMarkAllRead} className="min-h-9 px-3 rounded-lg text-[13px] font-semibold text-ws-ink hover:bg-ws-surface-2">

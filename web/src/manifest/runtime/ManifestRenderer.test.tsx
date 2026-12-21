@@ -70,6 +70,7 @@ function renderManifest(
   page: PageManifest,
   mode: 'editor' | 'preview' | 'runtime' = 'preview',
   resourceKind: Parameters<typeof createSimulatedResourceState>[1] = 'normal',
+  resourceData?: Record<string, { kind: 'normal'; data: unknown }>,
 ) {
   const client = new QueryClient()
   return renderToStaticMarkup(
@@ -78,7 +79,7 @@ function renderManifest(
         manifest={page}
         mode={mode}
         selectedComponentId="orders_table"
-        resourceState={createSimulatedResourceState(page, resourceKind)}
+        resourceState={resourceData ?? createSimulatedResourceState(page, resourceKind)}
       />
     </QueryClientProvider>,
   )
@@ -92,6 +93,16 @@ describe('ManifestRenderer', () => {
     expect(markup).toContain('Sales Order')
     expect(markup).toContain('&quot;total&quot;:0')
     expect(markup).toContain('aria-label="Orders"')
+  })
+
+  it('offers an emailed export of the filtered result set for a standard DocType list at runtime', () => {
+    const markup = renderManifest(manifest(), 'runtime', 'normal', { orders: { kind: 'normal', data: { data: [{ name: 'SO-001' }] } } })
+    expect(markup).toContain('Email filtered export')
+    expect(markup.indexOf('aria-label="Orders"')).toBeLessThan(markup.indexOf('Email filtered export'))
+  })
+
+  it('hides the filtered export action when the list has no rows', () => {
+    expect(renderManifest(manifest(), 'runtime', 'empty')).not.toContain('Email filtered export')
   })
 
   it('renders unsupported components through a typed fallback', () => {

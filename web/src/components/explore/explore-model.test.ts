@@ -179,6 +179,11 @@ describe('bars, lines and tables', () => {
     const lines = tableLines(barsOf([row(['A'], ['1234.5'])], undefined, 0, true), 1234.5)
     expect(csvOf(lines, { name: 'Category', measure: 'Total amount', compare: false }, 'KES')).toBe('Name,Total amount,Share\n,KES,%\nA,1234.5,100')
   })
+
+  it('keeps formula-like report labels inert in spreadsheet CSV exports', () => {
+    const lines = [{ name: '=1+1', value: 2, share: 100, before: null, change: null }]
+    expect(csvOf(lines, { name: 'Category', measure: 'Count', compare: false }, '')).toContain("'=1+1,2,100")
+  })
 })
 
 describe('titles, labels and picks', () => {

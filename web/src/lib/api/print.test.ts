@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { getText, get, getBlob } = vi.hoisted(() => ({ getText: vi.fn(), get: vi.fn(), getBlob: vi.fn() }))
 vi.mock('./client', () => ({ api: { getText, get, getBlob } }))
 
-import { fetchPrintHtml, fetchPrintPdf, listPrintFormats, printParams, toPrintTarget } from './print'
+import { fetchPrintDocx, fetchPrintHtml, fetchPrintPdf, listPrintFormats, printParams, toPrintTarget } from './print'
 
 describe('print api', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -23,6 +23,13 @@ describe('print api', () => {
     getBlob.mockResolvedValue(blob)
     await expect(fetchPrintPdf({ format: 'f', operationRef: 'op@1', executionId: 'e1' })).resolves.toBe(blob)
     expect(getBlob).toHaveBeenCalledWith('/api/v1/print/f', { as: 'pdf', operation_ref: 'op@1', execution_id: 'e1' }, undefined)
+  })
+
+  it('fetches the same record as a Word document blob', async () => {
+    const blob = new Blob(['PK'])
+    getBlob.mockResolvedValue(blob)
+    await expect(fetchPrintDocx({ format: 'f', record: 'R', name: 'N-1' })).resolves.toBe(blob)
+    expect(getBlob).toHaveBeenCalledWith('/api/v1/print/f', { as: 'docx', record: 'R', name: 'N-1' }, undefined)
   })
 })
 

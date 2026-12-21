@@ -1,8 +1,13 @@
-import { fetchPrintPdf, type PrintTarget } from '@/lib/api/print'
+import { fetchPrintDocx, fetchPrintPdf, type PrintTarget } from '@/lib/api/print'
 
 /** Name of the PDF file for a printed reference (receipt number, invoice number). */
 export function pdfFileName(reference?: string): string {
   return `${reference || 'document'}.pdf`
+}
+
+/** Name of the Word document for a printed reference. */
+export function docxFileName(reference?: string): string {
+  return `${reference || 'document'}.docx`
 }
 
 function downloadFile(file: File) {
@@ -29,6 +34,12 @@ async function renderPdf(target: PrintTarget, name: string): Promise<File> {
 /** Saves the Engine-rendered PDF to the device. */
 export async function savePdf(target: PrintTarget, name: string): Promise<void> {
   downloadFile(await renderPdf(target, name))
+}
+
+/** Saves the Engine-rendered Word document to the device. */
+export async function saveDocx(target: PrintTarget, name: string): Promise<void> {
+  const blob = await fetchPrintDocx(target)
+  downloadFile(new File([blob], name, { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
 }
 
 /** Hands the Engine-rendered PDF to the system share sheet; downloads it where files cannot be shared. */

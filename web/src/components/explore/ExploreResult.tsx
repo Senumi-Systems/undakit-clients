@@ -13,6 +13,7 @@ import { kpiChangeLine, kpiToneClass } from '@/components/ui/kpi-model'
 import { asOfText } from '@/components/insights/insights-model'
 import type { DrillTarget } from '@/components/drill/drill-model'
 import { cn } from '@/lib/utils'
+import { openPrintTableWindow } from '@/lib/print-table'
 import type { ExploreMeta, ExploreRecordType, ExploreResult as ResultData } from '@/lib/api/explore'
 import {
   axisValues, barsOf, byText, periodBars, changeOf, chooseView, coarserGrain, csvOf, drillOf, isEmptyResult, measureOf, metaLine, periodLabel, pointsOf, recordNoun, tableLines, titleFor, unitOfResult,
@@ -61,6 +62,7 @@ export function ExploreResult(props: Readonly<ExploreResultProps>) {
   const timeZone = state.kind === 'data' ? (state.meta.time_zone ?? '') : ''
   const split = question.by !== ''
   const bars = state.kind === 'data' ? periodBars(barsOf(state.result.rows, state.result.previous, 0, split), split ? 'range' : question.grain) : []
+  const exportPdf = () => exportReportPdf(question, record, bars, unit, props.currency, props.precision, today)
   return (
     <Stack className="min-w-0 gap-3">
       <Cluster className="flex-wrap items-start justify-between gap-3">
@@ -70,6 +72,7 @@ export function ExploreResult(props: Readonly<ExploreResultProps>) {
         </Stack>
         <Cluster className="flex-wrap items-center gap-2">
           <SegmentedControl label="View" options={VIEW_OPTIONS} value={question.view} onChange={(view) => { onChange(chooseView(question, view)) }} />
+          {state.kind === 'data' && bars.length > 0 && <Button type="button" variant="secondary" onClick={exportPdf}>Export PDF</Button>}
           {props.actions}
         </Cluster>
       </Cluster>
@@ -80,6 +83,28 @@ export function ExploreResult(props: Readonly<ExploreResultProps>) {
       {asOf && <CardDescription className="text-xs text-ws-ink-3">{`Data as of ${asOf}`}</CardDescription>}
     </Stack>
   )
+}
+
+function exportReportPdf(question: Question, record: ExploreRecordType, bars: readonly Bar[], unit: ValueUnit, currency: string, precision: number | null, today: string) {
+  const target = openPrintTableWindow()
+  if (!target) return
+  const total = bars.reduce((sum, bar) => sum + bar.value, 0)
+  const lines = tableLines(bars, total)
+  const compare = question.compare
+  const measure = measureOf(record, question.measure)
+  const dimension = question.by === '' ? 'Period' : byText(record, question.by)
+  const beforeTotal = bars.every((bar) => bar.before !== null) ? bars.reduce((sum, bar) => sum + (bar.before ?? 0), 0) : null
+  const columns = [dimension, measure?.label ?? 'Value', 'Share', ...(compare ? ['Period before', 'Change'] : [])]
+  const rows = lines.map((line) => [line.name, fullValue(line.value, currency, precision, unit), `${String(Math.round(line.share))}%`, ...(compare ? [line.before === null ? '—' : fullValue(line.before, currency, precision, unit), changeLine(line.change).text] : [])])
+  rows.push(['Total', fullValue(total, currency, precision, unit), total > 0 ? '100%' : '—', ...(compare ? [beforeTotal === null ? '—' : fullValue(beforeTotal, currency, precision, unit), ''] : [])])
+  const filterText = question.filters.map((filter) => `${filter.fieldLabel}: ${filter.label}`).join(' · ')
+  const chart = question.view === 'table' ? undefined : {
+    kind: question.view,
+    labels: bars.map((bar) => bar.label),
+    values: bars.map((bar) => bar.value),
+    before: bars.map((bar) => bar.before),
+  }
+  target.render({ title: titleFor(question, record), subtitle: [metaLine(question, today), filterText].filter(Boolean).join(' · '), columns, rows, chart })
 }
 
 // The note above the result. Only notes the Engine can back: history still building, and the nudge to show the top 5.

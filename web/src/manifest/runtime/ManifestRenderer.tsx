@@ -4,15 +4,23 @@ import type { PageComponent, PageManifest, PageResource } from '@/manifest/schem
 import { resolveComponentEntry, UnsupportedComponent, type RegisteredComponentConfig } from '../../components/views/registry'
 import { Badge, Button } from '../../components/views/StudioPrimitives'
 import { cn } from '../../lib/utils'
-import { resourceLookup, useManifestRuntimeResources } from './manifest-resources'
+import { buildManifestListFilters, fetchManifestResource, resourceLookup, useManifestRuntimeResources } from './manifest-resources'
 import { useCatalogueSource } from './product-finder-source'
 import { RegisterLayout } from './RegisterLayout'
 import { SessionGate } from './SessionGate'
 import { registerContextValue } from './session-gate'
 import type { ManifestResourceState, ResourceInteraction, ResourceSimulationKind } from './manifest-resources'
+import { EmailExportAction } from '@/components/views/EmailExportAction'
 
 export { createSimulatedResourceState } from './manifest-resources'
 export type { ManifestResourceState, ResourceSimulationKind } from './manifest-resources'
+
+function hasListRows(state: ManifestResourceState | undefined): boolean {
+  if (!state || state.kind === 'loading' || state.kind === 'empty' || state.kind === 'error' || state.kind === 'offline' || state.kind === 'permission_denied' || state.kind === 'conflict') return false
+  const data = state.data
+  if (typeof data !== 'object' || data === null || !('data' in data)) return false
+  return Array.isArray(data.data) && data.data.length > 0
+}
 
 export type ManifestRenderMode = 'editor' | 'preview' | 'runtime'
 
@@ -52,6 +60,9 @@ export function ManifestRenderer({
   const queryInteraction = useMemo(() => ({ ...interaction, search: querySearch, orderBy }), [interaction, querySearch, orderBy])
   const runtimeResources = useManifestRuntimeResources(manifest, !resourceState, queryInteraction)
   const resources = resourceState ?? runtimeResources
+  const listResource = mode === 'runtime' && manifest.spec.resources.length === 1
+    ? manifest.spec.resources.find((resource) => resource.query === 'document.list')
+    : undefined
   const layoutType = manifest.spec.layout.type
   const regions = regionsForLayout(layoutType)
   const regionComponents = (regionId: string) => manifest.spec.layout.children
@@ -137,6 +148,17 @@ export function ManifestRenderer({
           )
         })}
       </div>
+      {listResource && hasListRows(resources[listResource.id]) && <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <EmailExportAction
+          doctype={String(listResource.params.doctype || '')}
+          label="Email filtered export"
+          request={{
+            filters: buildManifestListFilters(listResource.params.filters, queryInteraction, String(listResource.params.doctype || '')),
+            search: querySearch.trim() || undefined,
+            order_by: orderBy || undefined,
+          }}
+        />
+      </div>}
     </div>
   )
 }

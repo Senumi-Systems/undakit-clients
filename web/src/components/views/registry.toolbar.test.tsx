@@ -155,7 +155,7 @@ describe('record table toolbar', () => {
     fireEvent.click((await screen.findAllByRole('checkbox', { name: 'Select Front' }))[0])
     const toolbar = screen.getByRole('toolbar', { name: 'Selected rows' })
     expect(within(toolbar).getByText('1 selected')).toBeTruthy()
-    expect(within(toolbar).getByRole('button', { name: 'Export' })).toBeTruthy()
+    expect(within(toolbar).getByRole('button', { name: 'Email selected' })).toBeTruthy()
     expect(within(toolbar).queryAllByRole('button').map((button) => button.textContent?.replace('Esc', '').trim()).filter((label) => /^(Duplicate|Delete )/u.test(label ?? ''))).toEqual(expected)
     expect(screen.queryByRole('searchbox')).toBeNull()
   })

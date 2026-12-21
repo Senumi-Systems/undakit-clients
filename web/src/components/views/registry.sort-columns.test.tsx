@@ -217,19 +217,12 @@ describe('hidden columns only hide', () => {
     expect(screen.getByRole('option', { name: 'Group' })).toBeTruthy()
   })
 
-  it('CSV export keeps the hidden column', async () => {
-    const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:export')
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL })
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+  it('offers email export for selected rows after a column is hidden', async () => {
     hideGroup()
     fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select Front' })[0])
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
-    const blob = createObjectURL.mock.calls[0][0]
-    const csv = await blob.text()
-    expect(csv.split('\r\n')[0]).toBe('"Register Name","Group","Amount"')
-    expect(csv).toContain('"Front","Retail","5"')
-    vi.restoreAllMocks()
+    fireEvent.click(screen.getByRole('button', { name: 'Email selected' }))
+    expect(screen.getByRole('dialog', { name: 'Send a copy by email' })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Me/u })).toBeTruthy()
   })
 
   it('quick entry keeps a hidden required field as an input', () => {

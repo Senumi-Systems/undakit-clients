@@ -484,7 +484,10 @@ function round(value: number): string {
 }
 
 function csvCell(value: string): string {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+  // Spreadsheet apps can execute formula-like values when a CSV is opened.
+  // Prefix an apostrophe before CSV quoting so user-controlled labels stay text.
+  const safe = /^\s*[=+@-]/u.test(value) ? `'${value}` : value
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
 /** Picking a record type resets its measure, its split and its filters. */

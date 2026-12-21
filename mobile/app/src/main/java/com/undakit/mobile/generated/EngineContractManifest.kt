@@ -3,8 +3,8 @@ package com.undakit.mobile.generated
 
 object EngineContractManifest {
     const val schemaVersion = 2
-    const val sourceRevision = "8415fa88280d2385660f866f8ea2d3a126635cf1"
-    const val sourceTree = "clean"
+    const val sourceRevision = "cb2272c04aa077e07e8359641b38b6c10982c611"
+    const val sourceTree = "uncommitted"
     const val artifact = "app/src/main/assets/contracts/engine-v2.json"
-    const val schemaSHA256 = "8a8667ecc55545a10bcf176b643c75c98e9845d28669e38bc97d7069245120da"
+    const val schemaSHA256 = "6c940ea03084e5a28e16362836e346f51e4f143c8f9131788ac8e47da9632bca"
 }

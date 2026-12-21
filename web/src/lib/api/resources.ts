@@ -51,11 +51,46 @@ export async function fetchDocument(doctype: string, name: string): Promise<Docu
 
 export interface RecordHistoryEntry {
   actor: string
-  action: 'created' | 'updated' | 'deleted' | 'approval_requested' | 'approved' | 'rejected' | 'returned_for_changes'
+  action: 'created' | 'updated' | 'deleted' | 'emailed' | 'email_failed' | 'approval_requested' | 'approved' | 'rejected' | 'returned_for_changes'
   created_at: string
   summary?: string
+  recipient?: string
   comment?: string
   changes: Array<{ field_label: string; field_type: string; before: unknown; after: unknown }>
+}
+
+export async function emailRecord(doctype: string, name: string, recipient: string): Promise<void> {
+  await assertGenericResourceAccess(doctype)
+  await api.post<{ sent: boolean; recipient: string }>(`/api/v1/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}/email`, { recipient })
+}
+
+export interface ExportRequest {
+  recipient: string
+  format?: 'csv' | 'pdf'
+  fields?: string[]
+  filters?: string
+  search?: string
+  order_by?: string
+  names?: string[]
+}
+export interface ExportJob {
+  id: string
+  status: 'queued' | 'sending' | 'sent' | 'outcome_unknown' | string
+  recipient: string
+  error_code?: string
+  created_at: string
+  updated_at: string
+}
+export async function createRecordExport(doctype: string, request: ExportRequest, name?: string): Promise<ExportJob> {
+  await assertGenericResourceAccess(doctype)
+  const path = name
+    ? `/api/v1/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}/export`
+    : `/api/v1/resource/${encodeURIComponent(doctype)}/export`
+  return api.post<ExportJob>(path, request)
+}
+export async function fetchRecordExport(doctype: string, id: string): Promise<ExportJob> {
+  await assertGenericResourceAccess(doctype)
+  return api.get<ExportJob>(`/api/v1/resource/${encodeURIComponent(doctype)}/export/${encodeURIComponent(id)}`)
 }
 
 export async function fetchRecordHistory(doctype: string, name: string): Promise<RecordHistoryEntry[]> {

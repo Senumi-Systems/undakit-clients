@@ -27,6 +27,19 @@ export function RecordActivity({ entries, labels }: RecordActivityProps) {
         const who = entry.actor
           ? (labels.get(entry.actor) ?? (entry.actor === 'undakit-workflow-runtime' ? 'Undakit' : entry.actor))
           : 'System'
+        if (entry.action === 'emailed' || entry.action === 'email_failed') {
+          return (
+            <li key={`${entry.created_at}-${index}`} className="flex gap-2.5">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <div className="flex flex-wrap items-baseline gap-2 text-xs text-ws-ink-3">
+                  <strong className="text-sm text-ws-ink">{who}</strong>
+                  <span>{formatTableDate(entry.created_at, 'Datetime')}</span>
+                </div>
+                <p className="m-0 text-sm leading-normal text-ws-ink-2">{summary(entry)}</p>
+              </div>
+            </li>
+          )
+        }
         return (
           <li key={`${entry.created_at}-${index}`} className="flex gap-2.5">
             {entry.actor ? <Avatar name={who} /> : <span className="grid size-8 shrink-0 place-items-center text-ws-ink-3" aria-hidden="true">•</span>}

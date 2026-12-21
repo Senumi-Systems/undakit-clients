@@ -65,7 +65,7 @@ function groupsFor(reports: readonly DashboardDefinition[], saved: readonly Save
 }
 
 /** The report title as a button that opens the picker: dashboards and Explore, with search. Range and Compare carry over, since the page keeps them. */
-export function InsightsPicker({ title, subLine = '', currentKey, reports, saved = NO_SAVED }: Readonly<{ title: string; subLine?: string; currentKey: string; reports: readonly DashboardDefinition[]; saved?: readonly SavedEntry[] }>) {
+export function InsightsPicker({ title, subLine = '', currentKey, reports, saved = NO_SAVED, titleClassName }: Readonly<{ title: string; subLine?: string; currentKey: string; reports: readonly DashboardDefinition[]; saved?: readonly SavedEntry[]; titleClassName?: string }>) {
   const navigate = useNavigate()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listId = useId()
@@ -107,7 +107,7 @@ export function InsightsPicker({ title, subLine = '', currentKey, reports, saved
       trigger={
         <Button ref={triggerRef} type="button" variant="quiet" aria-label={`Report: ${title}`} aria-haspopup="listbox" onClick={() => { setOpen(!open) }} className="h-auto min-h-0 w-full min-w-0 justify-start gap-2.5 whitespace-normal px-1 py-0.5 text-left touch:h-auto touch:min-h-0">
           <Stack className="min-w-0 items-start gap-0.5">
-            <CardTitle className="max-w-full text-[20px] leading-7 font-bold break-words">{title}</CardTitle>
+            <CardTitle className={`max-w-full text-[20px] leading-7 font-bold break-words ${titleClassName ?? ''}`}>{title}</CardTitle>
             {subLine !== '' && <Stack className="max-w-full text-xs font-normal break-words text-ws-ink-3">{subLine}</Stack>}
           </Stack>
           <Cluster className="size-7 shrink-0 justify-center rounded-md bg-ws-info-tint text-ws-accent"><DesignIcon name="chevronDown" size={16} /></Cluster>

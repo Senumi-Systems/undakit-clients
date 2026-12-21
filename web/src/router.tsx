@@ -26,6 +26,7 @@ import { ensureRecordSchemas } from '@/lib/api/doctype-schema'
 const LoginPage = lazy(() => import('@/routes/workspace/auth/login'))
 const SignupPage = lazy(() => import('@/routes/signup'))
 const AdminDoctypesPage = lazy(() => import('@/routes/workspace/admin/doctypes'))
+const AdminPrintFormatsPage = lazy(() => import('@/routes/workspace/admin/print-formats'))
 const AdminDoctypeEditorPage = lazy(() => import('@/routes/workspace/admin/doctypes/editor'))
 const AdminVersionsPage = lazy(() => import('@/routes/workspace/admin/versions'))
 const AdminPermissionsPage = lazy(() => import('@/routes/workspace/admin/permissions'))
@@ -183,6 +184,12 @@ const adminDoctypesRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'doctypes',
   component: AdminDoctypesPage,
+})
+
+const adminPrintFormatsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'print-formats',
+  component: AdminPrintFormatsPage,
 })
 
 const adminDoctypeNewRoute = createRoute({
@@ -410,6 +417,7 @@ const routeTree = rootRoute.addChildren([
     moduleOverviewRoute,
     adminRoute.addChildren([
       adminDoctypesRoute,
+      adminPrintFormatsRoute,
       adminDoctypeNewRoute,
       adminDoctypeEditRoute,
       adminVersionsRoute,

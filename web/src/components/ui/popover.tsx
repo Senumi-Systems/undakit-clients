@@ -30,6 +30,8 @@ export interface PopoverProps {
   footer?: ReactNode
   /** Extra classes for the panel, last, so a caller can change its size. */
   className?: string
+  /** Classes for the flexible content area, useful when only the menu items should scroll. */
+  contentClassName?: string
   children: ReactNode
 }
 
@@ -60,7 +62,7 @@ function firstFocusable(root: HTMLElement): HTMLElement | null {
  * and focus returns to the trigger. It never opens on hover. Menus move with arrow keys,
  * Home and End. On phones it docks above the tab bar, or rises as a sheet when it holds fields.
  */
-export function Popover({ open, onOpenChange, trigger, anchorClassName, label, title, titleAction, kind = 'panel', width = 320, sheet = false, footer, className, children }: PopoverProps) {
+export function Popover({ open, onOpenChange, trigger, anchorClassName, label, title, titleAction, kind = 'panel', width = 320, sheet = false, footer, className, contentClassName, children }: PopoverProps) {
   const id = useId()
   const anchor = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLDivElement | null>(null)
@@ -140,7 +142,7 @@ export function Popover({ open, onOpenChange, trigger, anchorClassName, label, t
                   {titleAction}
                 </div>
               )}
-              <div className="flex min-h-0 flex-col gap-0.5">{children}</div>
+              <div className={cn('flex min-h-0 flex-col gap-0.5', contentClassName)}>{children}</div>
               {footer ? <div className={cn('mt-1 flex flex-col gap-2', phoneSheet && 'sticky z-[1] bg-ws-paper pb-4')}>{footer}</div> : null}
             </div>,
             document.body,

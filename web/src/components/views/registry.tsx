@@ -7,6 +7,7 @@ import { RecordTableHeader } from './RecordTableHeader'
 import { RecordTableRow, type RecordTableRowActions } from './RecordTableRow'
 import { focusBarTransform, isCheckedValue, quickEntryInputType } from './record-table-cell'
 import { RecordBulkBar } from './RecordBulkBar'
+import { EmailExportAction } from './EmailExportAction'
 import { RecordPhoneList } from './RecordPhoneList'
 import { RecordCardGrid, RecordCardsSkeleton, type RecordCardModel } from './RecordCardGrid'
 import { RecordBoard } from './RecordBoard'
@@ -653,16 +654,6 @@ function RecordTable(props: ViewComponentProps) {
       return next
     })
   }
-  const exportSelectedRows = () => {
-    const csvValue = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
-    const lines = [allColumns.map((column: string) => csvValue(displayColumnLabel(column))).join(','), ...selectedVisibleRows.map((row: Record<string, any>) => allColumns.map((column: string) => csvValue(row[column])).join(','))]
-    const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }))
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `${doctype.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-records.csv`
-    anchor.click()
-    URL.revokeObjectURL(url)
-  }
   const duplicateSelectedRows = async () => {
     if (!canCreate || selectedVisibleRows.length === 0 || bulkActionBusy) return
     setBulkActionBusy(true)
@@ -1090,7 +1081,6 @@ function RecordTable(props: ViewComponentProps) {
   const bulkActions: BulkAction[] = [
     ...(bulkChoice && bulkChoice.options.length > 0 ? [{ id: 'change', label: bulkChoice.label, menu: bulkChoice.options.map((option) => ({ label: option.text, onSelect: () => void changeSelectedRows(bulkChoice.field, option.value) })) }] : []),
     ...(canCreate ? [{ id: 'duplicate', label: 'Duplicate', onSelect: () => void duplicateSelectedRows() }] : []),
-    { id: 'export', label: 'Export', onSelect: exportSelectedRows },
     ...(canDelete ? [{ id: 'delete', label: `Delete ${selectedRecordNames.size} ${recordNoun(doctype, selectedRecordNames.size)}`, danger: true, onSelect: () => setBulkDeleteOpen(true) }] : []),
   ]
   // A card per visible row: the title opens the record, the facts and amount follow the columns chooser.
@@ -1187,7 +1177,7 @@ function RecordTable(props: ViewComponentProps) {
             </>}
             {!compactTable && <SegmentedControl label="Row density" className="@max-[760px]/ws:hidden" value={density} onChange={setDensity} options={[{ value: 'comfortable', label: <DesignIcon name="rowsComfortable" size={16} />, ariaLabel: 'Comfortable' }, { value: 'compact', label: <DesignIcon name="rowsCompact" size={16} />, ariaLabel: 'Compact' }]} />}
         </div>
-        {selecting && <RecordBulkBar count={selectedRecordNames.size} actions={bulkActions} busy={bulkActionBusy} onClear={() => setSelectedRecordNames(new Set())} note={allMatching ? <span className="text-xs text-ws-ink-3">Actions apply to this page only.</span> : undefined} />}
+        {selecting && <RecordBulkBar count={selectedRecordNames.size} actions={bulkActions} busy={bulkActionBusy} onClear={() => setSelectedRecordNames(new Set())} note={allMatching ? <span className="text-xs text-ws-ink-3">Actions apply to this page only.</span> : undefined} extra={<EmailExportAction doctype={doctype} label="Email selected" request={{ names: [...selectedRecordNames], fields: shownColumns }} />} />}
         <div className="ml-auto flex items-center gap-2 empty:hidden">
           {(inlineSaving || quickEntryMessage.endsWith('saved.')) && <span className="text-xs text-ws-ink-3" role="status" aria-live="polite">{inlineSaving ? 'Saving…' : 'Saved'}</span>}
           {inlineUndo && <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={inlineSaving} onClick={() => void undoInlineSave()}>Undo</Button>}

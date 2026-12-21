@@ -517,6 +517,16 @@ export async function fetchSecrets(): Promise<SecretEntry[]> {
   return api.get<SecretEntry[]>('/api/v1/system/secrets')
 }
 
+export interface EmailProviderStatus { configured: boolean }
+
+export function fetchEmailProviderStatus(): Promise<EmailProviderStatus> {
+  return api.get<EmailProviderStatus>('/api/v1/system/email/provider')
+}
+
+export function sendEmailProviderTest(): Promise<{ sent: boolean }> {
+  return api.post<{ sent: boolean }>('/api/v1/system/email/test')
+}
+
 export async function setSecret(data: SecretSetRequest): Promise<{ message: string; key: string }> {
   return api.post('/api/v1/system/secrets', data)
 }

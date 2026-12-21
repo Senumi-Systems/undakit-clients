@@ -34,6 +34,23 @@ export interface DashboardDefinition {
   charts: DashboardChart[]
 }
 
+export interface DashboardExportJob {
+  id: string
+  status: string
+  recipient: string
+  error_code?: string
+  created_at: string
+  updated_at: string
+}
+
+export function createDashboardExport(request: { title: string; period: string; csv: string; recipient: string }): Promise<DashboardExportJob> {
+  return api.post<DashboardExportJob>('/api/v1/reports/export', request)
+}
+
+export function fetchDashboardExport(id: string): Promise<DashboardExportJob> {
+  return api.get<DashboardExportJob>(`/api/v1/reports/export/${encodeURIComponent(id)}`)
+}
+
 /** One metric a derived or ratio metric is made of: its sign in a sum or difference, or its role in a ratio. */
 export interface MetricPart {
   metric: string

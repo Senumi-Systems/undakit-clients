@@ -21,6 +21,7 @@ export interface SettingsSection {
 export const settingsSections: ReadonlyArray<SettingsSection> = [
   { name: 'overview', label: 'General', to: '/workspace/settings', group: 'Workspace', description: 'Name, colours and currency people see across the workspace.' },
   { name: 'doctypes', label: 'Tables', to: '/workspace/admin/doctypes', group: 'Data', description: 'Record types and their fields.' },
+  { name: 'print-formats', label: 'Document templates', to: '/workspace/admin/print-formats', group: 'Data', capability: 'doctypes', description: 'Create branded documents and Word exports from records.' },
   { name: 'permissions', label: 'Access', to: '/workspace/admin/permissions', group: 'Workspace', description: 'Roles, and what each can see and change.' },
   { name: 'agents', label: 'AI agents', to: '/workspace/agents', group: 'Assistant', description: 'Which roles and tables an assistant can use.' },
   // Owner only: the page sits under admin, and it shows with the AI agents capability.

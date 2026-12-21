@@ -108,7 +108,7 @@ describe('bulk field update', () => {
   it('offers no field button when there is no workflow and no editable Select column', async () => {
     renderTable({ columns: ['register_name', 'status'], fields: FIELDS.filter((field) => field.fieldtype !== 'Select') })
     const toolbar = await selectAllRows()
-    expect(within(toolbar).getByRole('button', { name: 'Export' })).toBeTruthy()
+    expect(within(toolbar).getByRole('button', { name: 'Email selected' })).toBeTruthy()
     expect(within(toolbar).queryByRole('button', { name: /^Change /u })).toBeNull()
   })
 

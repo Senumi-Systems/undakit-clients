@@ -59,6 +59,16 @@ describe('workspace notifications', () => {
     expect(within(panel).getByText('Expense updated')).toBeTruthy()
   })
 
+  it('keeps the panel a fixed height and scrolls its notification list without moving the header or footer', async () => {
+    const panel = await renderPanel(Array.from({ length: 24 }, (_, index) => ({ ...expense, id: `expense-${index}` })), 24)
+    expect(panel.className).toContain('h-[min(560px,calc(100dvh-4rem))]')
+    expect(panel.className).toContain('overflow-hidden')
+    const list = panel.querySelector('.overflow-y-auto')
+    expect(list).not.toBeNull()
+    expect(within(panel).getByRole('tablist', { name: 'Show' })).toBeTruthy()
+    expect(within(panel).getByText(/Kept for 30 days/)).toBeTruthy()
+  })
+
   it('hides Mark all as read when nothing is unread, and keeps the Unread tab with 0', async () => {
     const panel = await renderPanel([{ ...expense, read: true }], 0)
 

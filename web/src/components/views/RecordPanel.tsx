@@ -16,6 +16,7 @@ import { useKeyboardFit } from './record-panel-viewport'
 import { Alert } from '@/components/ui/alert'
 import { SkeletonRows } from '@/components/ui/skeleton'
 import { PrintAction } from './PrintAction'
+import { RecordEmailAction } from './RecordEmailAction'
 import { RelatedDocs } from '@/components/forms/RelatedDocs'
 import { useRealtimeConnection, useRealtimeDownNotice } from '@/lib/realtime'
 import { RecordConflict } from './RecordConflict'
@@ -226,7 +227,7 @@ export function RecordPanel({ doctype, name, creating = false, createDefaults, o
             })}
           </ol>
         )}
-        {!editing && (actions.length > 0 || canWrite) && (
+        {!editing && (actions.length > 0 || canWrite || (!creating && !!docData)) && (
           // TODO(design-data): action shortcut keys need a field on workflow transitions; no key is shown until config provides one.
           <div className="flex flex-wrap gap-1.5">
             {actions.map((action) => (
@@ -240,6 +241,7 @@ export function RecordPanel({ doctype, name, creating = false, createDefaults, o
               </Button>
             )}
             {!creating && docData && <PrintAction label="Print / Reprint" subject={{ record: doctype, name }} />}
+            {!creating && docData && <RecordEmailAction doctype={doctype} name={name} />}
           </div>
         )}
         {!creating && <div role="tablist" className="flex gap-0.5">

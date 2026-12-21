@@ -25,6 +25,8 @@ import { switcherSubLine } from './insights-model'
 import { useCatalogRecords, useSavedReports } from '@/components/explore/use-saved-reports'
 import { PinnedTile } from './PinnedTile'
 import { InsightsRange } from './InsightsRange'
+import { DashboardExportActions } from './DashboardExportActions'
+import './insights-print.css'
 import {
   asOfText, barDrill, changeFor, changeUnit, chartIsEmpty, chartRequest, chartSpan, compareFor, defaultDateRange, defaultRangeName,
   OTHER_GROUP, groupLabel, rankedRows, tileComparedWith, tileLabel, tileRequest, timeBars, timeChartGrain, timeChartTitle, valueText, weekBefore, type RangeChoice,
@@ -83,9 +85,13 @@ export function InsightsPage({ dashboard, reports, today }: Readonly<{ dashboard
 
   // The view the page shows goes to the store Ask Assistant reads: recorded as it opens, then on every change.
   const recordView = useInsightsViewStore((state) => state.setView)
-  useState(() => { recordView({ report: dashboard.name, range: choice, compare: range.compare }) })
+  const [initialView, setInitialView] = useState(() => {
+    recordView({ report: dashboard.name, range: choice, compare: range.compare })
+    return true
+  })
 
   const choose = (next: RangeChoice) => {
+    if (initialView) setInitialView(false)
     recordView({ report: dashboard.name, range: next, compare: range.compare })
     setChoice(next)
     setDraft({ from: range.from, to: range.to })
@@ -97,6 +103,7 @@ export function InsightsPage({ dashboard, reports, today }: Readonly<{ dashboard
     if (customRangeError(next.from, next.to) === null) setRange({ ...next, granularity: granularityFor(next.from, next.to), compare: range.compare })
   }
   const toggleCompare = (compare: boolean) => {
+    if (initialView) setInitialView(false)
     recordView({ report: dashboard.name, range: choice, compare })
     setRange({ ...range, compare })
   }
@@ -118,7 +125,7 @@ export function InsightsPage({ dashboard, reports, today }: Readonly<{ dashboard
     })),
   })
   const asOf = asOfText([...tileQueries, ...chartQueries].map((query) => query.data?.asOf).find((value) => value !== undefined))
-
+  const exportPending = [...tileQueries, ...chartQueries].some((query) => query.isPending)
   // The records behind a metric over the range, in the zone the Engine answered in.
   const recordsTarget = (metric: string, timeZone: string): DrillTarget => ({ heading: label(metric), rangeText: rangeTextOf(range.from, range.to), request: { metric, from: range.from, to: range.to }, unit: unitOf(metrics.get(metric)), timeZone })
   // A derived or ratio tile opens the parts it is made of; any other tile opens its records.
@@ -136,12 +143,15 @@ export function InsightsPage({ dashboard, reports, today }: Readonly<{ dashboard
   }
 
   return (
-    <Stack className="gap-4">
+    <Stack className="insights-print-root gap-4">
+      <CardDescription className="insights-print-range">Reporting period: {range.from} to {range.to}{range.compare ? ' · Compared with previous period' : ''}</CardDescription>
       <InsightsHeader
+        className="insights-print-toolbar"
         switcher={switchable && reports
-          ? <InsightsPicker title={dashboard.label} subLine={switcherSubLine(dashboard.name, reports, saved.entries)} currentKey={dashboard.name} reports={reports} saved={saved.entries} />
-          : <CardTitle className="text-[20px] leading-7 font-bold">{dashboard.label}</CardTitle>}
+          ? <InsightsPicker title={dashboard.label} titleClassName="insights-print-title" subLine={switcherSubLine(dashboard.name, reports, saved.entries)} currentKey={dashboard.name} reports={reports} saved={saved.entries} />
+          : <CardTitle className="insights-print-title text-[20px] leading-7 font-bold">{dashboard.label}</CardTitle>}
         range={<InsightsRange choice={choice} draft={draft} error={error} compare={range.compare} onChoose={choose} onDraft={editDraft} onCompare={toggleCompare} />}
+        actions={<DashboardExportActions dashboard={dashboard} tiles={tileQueries} charts={chartQueries} range={range} pending={exportPending} invalid={invalid} />}
       />
       {/* Two a row, four once the grid has room for four 200 px tiles: pinned tiles first, the dashboard's tiles after them. */}
       <Stack className={KPI_GRID_CONTAINER}>

@@ -9,8 +9,11 @@ import { defaultQueryName, missingRequiredInputs, recordHeaderInput, recordInput
 import { RecordReads } from './RecordReads'
 import { FieldRenderer } from '@/components/forms/FieldRenderer'
 import { DataTable } from '@/components/tables/DataTable'
+import { Button } from '@/components/ui/button'
 import type { Document, Field } from '@/types/undakit'
 import { cn } from '@/lib/utils'
+import { openPrintTableWindow } from '@/lib/print-table'
+import { useSiteSettings } from '@/lib/site-settings'
 
 type Row = Record<string, unknown>
 
@@ -91,7 +94,54 @@ export function PublishedRecords({ catalog, queries, onOpen, emptyAction, record
     return queryColumns(query.allowed_fields, rowSchema(schemaDocument(catalog, query.output_schema)), rows[0]).filter((field) => field.fieldname !== hidden)
   }, [catalog, query, rows])
   const documents = useMemo(() => rows.map((row) => ({ ...row, name: query ? rowKey(row, query) : '' }) as Document), [rows, query])
+  const siteSettings = useSiteSettings()
   const hasFilters = Object.values(debouncedFilters).some((value) => value !== '' && value != null)
+  const [exportingPdf, setExportingPdf] = useState(false)
+  const [exportError, setExportError] = useState('')
+
+  const exportFilteredPdf = async () => {
+    if (!query || missing.length > 0 || exportingPdf) return
+    const printWindow = openPrintTableWindow()
+    if (!printWindow) {
+      setExportError('Allow pop-ups to open the PDF print view, then try again.')
+      return
+    }
+    setExportingPdf(true)
+    setExportError('')
+    try {
+      const allRows: Row[] = []
+      let cursor = ''
+      let asOf = result.data?.as_of ?? ''
+      for (let pageNumber = 0; pageNumber < 100; pageNumber += 1) {
+        const response = await api.forBusinessScope(catalog.business_scope).executePublishedQuery(query, input, cursor, query.page_limit)
+        const pageRows = Array.isArray(response.data) ? response.data.filter((row): row is Row => typeof row === 'object' && row !== null && !Array.isArray(row)) : []
+        if (allRows.length + pageRows.length > 2000) throw new Error('This filtered list has more than 2,000 rows. Narrow the filters before exporting the PDF.')
+        allRows.push(...pageRows)
+        asOf ||= response.as_of
+        const nextCursor = response.next_cursor
+        if (!nextCursor) break
+        if (nextCursor === cursor || pageNumber === 99) throw new Error('This filtered list is too large to print. Narrow the filters before exporting the PDF.')
+        cursor = nextCursor
+      }
+      const activeFilterText = filterFields
+        .filter((field) => debouncedFilters[field.fieldname] !== '' && debouncedFilters[field.fieldname] != null)
+        .map((field) => `${field.label || field.fieldname}: ${String(debouncedFilters[field.fieldname])}`)
+        .join(' · ')
+      const subtitle = [activeFilterText || 'All records', asOf ? `Data as of ${asOf}` : ''].filter(Boolean).join(' · ')
+      const printableColumns = [{ fieldname: 'name', label: 'Record' }, ...columns]
+      printWindow.render({
+        title: query.presentation.title || query.name,
+        subtitle,
+        columns: printableColumns.map((field) => field.label || field.fieldname),
+        rows: allRows.map((row) => [rowKey(row, query), ...columns.map((field) => displayValue(field, row[field.fieldname], siteSettings.data?.currency || 'KES'))]),
+      })
+    } catch (cause) {
+      printWindow.close()
+      setExportError(cause instanceof Error ? cause.message : 'The filtered records could not be prepared for PDF.')
+    } finally {
+      setExportingPdf(false)
+    }
+  }
 
   if (!query) return <p className="text-sm text-muted-foreground">This module does not publish a list you can view.</p>
 
@@ -122,6 +172,8 @@ export function PublishedRecords({ catalog, queries, onOpen, emptyAction, record
       )}
       {missing.length > 0 && <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground" role="status">Enter {missing.join(', ')} above to load this list.</p>}
       {missing.length === 0 && result.isError && !result.isFetching && <QueryUnavailable hasInputs={filterFields.length > 0} onRetry={() => void result.refetch()} />}
+      {missing.length === 0 && !result.isError && rows.length > 0 && <div className="flex flex-wrap items-center justify-end gap-2"><Button type="button" variant="secondary" disabled={exportingPdf || result.isFetching} onClick={() => { void exportFilteredPdf() }}>{exportingPdf ? 'Preparing PDF…' : 'Export filtered PDF'}</Button></div>}
+      {exportError && <p className="text-sm text-destructive" role="alert">{exportError}</p>}
       {missing.length === 0 && !result.isError && <DataTable
         columns={columns}
         data={documents}

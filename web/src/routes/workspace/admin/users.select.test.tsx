@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import AdminUsersPage from './users'
-import { updateUser, type User } from '@/lib/api/system'
+import { fetchUsers, updateUser, type User } from '@/lib/api/system'
 import { useAuthStore } from '@/lib/auth-store'
 
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -14,6 +14,7 @@ vi.mock('@tanstack/react-router', async (original) => ({
 
 vi.mock('@/lib/api/system', async (original) => ({
   ...(await original<object>()),
+  fetchUsers: vi.fn(),
   updateUser: vi.fn(),
   fetchApplicationCatalog: () => Promise.resolve({ business_scope: { kind: 'tenant', tenant_id: 'site-1' } }),
 }))
@@ -21,6 +22,7 @@ vi.mock('@/lib/api/system', async (original) => ({
 const person = (name: string, roles: string[]): User => ({ name, email: `${name}@duka.co.ke`, full_name: `Person ${name}`, roles, enabled: true, created: '', modified: '' })
 
 function renderTeam(users: User[]) {
+  vi.mocked(fetchUsers).mockResolvedValue(users)
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
   client.setQueryData(['admin', 'users'], users)
   client.setQueryData(['admin', 'roles'], [{ name: 'Cashier' }, { name: 'Stock' }])

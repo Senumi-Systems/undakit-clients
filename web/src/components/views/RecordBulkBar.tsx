@@ -17,6 +17,7 @@ export interface RecordBulkBarProps {
   onClear: () => void
   /** Words after the count, such as the scope of the actions. */
   note?: ReactNode
+  extra?: ReactNode
 }
 
 const itemClass = 'flex w-full min-h-[34px] items-center gap-2 rounded-md px-2.5 text-left text-sm text-ws-ink hover:bg-ws-surface-2'
@@ -79,7 +80,7 @@ function MoreMenu({ actions, busy }: { actions: BulkAction[]; busy: boolean }) {
   )
 }
 
-export function RecordBulkBar({ count, actions, busy, onClear, note }: RecordBulkBarProps) {
+export function RecordBulkBar({ count, actions, busy, onClear, note, extra }: RecordBulkBarProps) {
   const { buttons, more } = splitBulkActions(actions)
   return (
     <div
@@ -96,6 +97,7 @@ export function RecordBulkBar({ count, actions, busy, onClear, note }: RecordBul
       <span className="flex-1" />
       {buttons.map((action) => <BulkActionButton key={action.id} action={action} busy={busy} />)}
       {more.length > 0 && <MoreMenu actions={more} busy={busy} />}
+      {extra}
     </div>
   )
 }

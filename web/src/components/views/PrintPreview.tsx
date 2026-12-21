@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Download, Printer, Share2, ZoomIn, ZoomOut } from 'lucide-react'
+import { Download, FileText, Printer, Share2, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { fetchPrintHtml, type PrintTarget } from '@/lib/api/print'
-import { canSharePdf, pdfFileName, savePdf, sharePdf } from '@/lib/print-share'
+import { canSharePdf, docxFileName, pdfFileName, saveDocx, savePdf, sharePdf } from '@/lib/print-share'
 import { measureFrame } from './print-frame'
 
 const ZOOM_MIN = 50
@@ -98,11 +98,12 @@ export default function PrintPreview({ target, reference, paper }: PrintPreviewP
     if (busy) return
     setBusy(true); setActionError('')
     try { await action() } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) setActionError('The PDF could not be prepared. Try again.')
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) setActionError('The document could not be prepared. Try again.')
     } finally { setBusy(false) }
   }
 
   const name = pdfFileName(reference)
+  const wordName = docxFileName(reference)
   const title = reference ? `Document ${reference}` : 'Document'
   const thermal = paper ? THERMAL_WIDTH[paper] : undefined
   const sheetWidth = Math.round(((thermal ?? A4_WIDTH) * zoom) / 100)
@@ -124,6 +125,7 @@ export default function PrintPreview({ target, reference, paper }: PrintPreviewP
         </Button>
         <Button variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={pop === 'share'} disabled={html === null} onClick={() => setPop(pop === 'share' ? null : 'share')}><Share2 className="size-4" aria-hidden="true" />Share</Button>
         <Button size="sm" disabled={html === null || busy} onClick={() => void run(() => savePdf(target, name))}><Download className="size-4" aria-hidden="true" />PDF</Button>
+        <Button variant="outline" size="sm" disabled={html === null || busy} onClick={() => void run(() => saveDocx(target, wordName))}><FileText className="size-4" aria-hidden="true" />Word</Button>
         {pop === 'share' && (
           <div ref={panel} role="dialog" aria-label={reference ? `Share ${reference}` : 'Share'} className="absolute right-0 top-full z-30 mt-2 flex w-[340px] max-w-full flex-col gap-2.5 rounded-xl border border-ws-line bg-ws-paper p-3.5 shadow-[0_18px_48px_var(--ws-shade-3)]">
             <strong className="text-sm">{reference ? `Share ${reference}` : 'Share'}</strong>

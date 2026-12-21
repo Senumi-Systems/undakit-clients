@@ -38,6 +38,14 @@ describe('record activity', () => {
     expect(screen.getByText('unknown@example.test')).toBeTruthy()
   })
 
+  it('shows record email events as inline text without a profile avatar', () => {
+    render(<RecordActivity entries={[{ actor: 'joseph@example.test', action: 'emailed', recipient: 'as***@gmail.com', summary: 'Sent via email to as***@gmail.com successfully', created_at: '2026-11-14T15:02:00Z', changes: [] }]} labels={LABELS} />)
+    const item = screen.getByRole('listitem')
+    expect(within(item).getByText('Sent via email to as***@gmail.com successfully')).toBeTruthy()
+    expect(within(item).getByText('Joseph K.')).toBeTruthy()
+    expect(within(item).queryByText('JK')).toBeNull()
+  })
+
   it('says so when the record has no activity yet', () => {
     render(<RecordActivity entries={[]} labels={LABELS} />)
     expect(screen.getByRole('status').textContent).toBe('No activity yet.')

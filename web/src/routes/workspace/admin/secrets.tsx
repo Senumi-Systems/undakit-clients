@@ -1,8 +1,8 @@
 import { PageHeader } from '@/components/layout/PageFrame'
 import { SelectField } from '@/components/ui/select-field'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { fetchSecrets, setSecret, deleteSecret } from '@/lib/api/system'
+import { fetchEmailProviderStatus, fetchSecrets, sendEmailProviderTest, setSecret, deleteSecret } from '@/lib/api/system'
 import type { SecretEntry } from '@/lib/api/system'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/empty-state'
-import { KeyRound, Plus, Pencil, Trash2, Loader2, AlertCircle } from 'lucide-react'
+import { KeyRound, Plus, Pencil, Trash2, Loader2, AlertCircle, Mail, CheckCircle2 } from 'lucide-react'
 import { formatDisplayDateTime } from '@/lib/formatters'
 
 const AI_PROVIDERS = [
@@ -33,6 +33,8 @@ export default function AdminSecretsPage() {
   })
 
   const existingKeys = new Set(secrets?.map((s) => s.key_name) || [])
+  const email = useQuery({ queryKey: ['admin', 'email-provider'], queryFn: fetchEmailProviderStatus, retry: false })
+  const emailTest = useMutation({ mutationFn: sendEmailProviderTest })
 
   // Dialog state.
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -181,6 +183,25 @@ export default function AdminSecretsPage() {
           {providerError && (
             <p className="text-sm text-destructive bg-destructive/10 rounded-md px-3 py-2 mt-3">{providerError}</p>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base"><Mail className="size-4" />Outbound email</CardTitle>
+          <CardDescription>Workflow notifications and invitations use the Engine SMTP connection. Credentials stay in server configuration and are never shown here.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1 text-sm">
+            {email.isPending ? <p className="text-muted-foreground">Checking email setup…</p> : email.isError ? <p role="alert" className="text-destructive">Could not check the email provider. Retry this page.</p> : email.data.configured ? <p className="flex items-center gap-2 font-medium text-emerald-700"><CheckCircle2 className="size-4" />SMTP is configured for this workspace.</p> : <p className="font-medium">Email provider not configured</p>}
+            {!email.data?.configured && <p className="max-w-2xl text-xs text-muted-foreground">Ask your Engine operator to set <code>UNDAKIT_SMTP_HOST</code>, <code>UNDAKIT_SMTP_PORT</code>, <code>UNDAKIT_SMTP_USERNAME</code>, <code>UNDAKIT_SMTP_PASSWORD</code>, and <code>UNDAKIT_SMTP_FROM</code>, then reload the Engine.</p>}
+            {emailTest.isSuccess && <p className="text-xs text-emerald-700" role="status">A test message was sent to your account email.</p>}
+            {emailTest.isError && <p className="text-xs text-destructive" role="alert">{emailTest.error instanceof Error ? emailTest.error.message : 'The provider could not send a test message.'}</p>}
+          </div>
+          <Button type="button" variant="outline" className="w-full shrink-0 sm:w-auto" disabled={!email.data?.configured || emailTest.isPending} onClick={() => { emailTest.reset(); emailTest.mutate() }}>
+            {emailTest.isPending ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
+            {emailTest.isPending ? 'Sending…' : 'Send test to me'}
+          </Button>
         </CardContent>
       </Card>
 

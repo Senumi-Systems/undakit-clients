@@ -2,7 +2,7 @@ export type QuestionKind = 'short_text' | 'long_text' | 'email' | 'phone' | 'sin
 export type QuestionCondition = { field: string; equals: string | number }
 export type Question = { id: string; field: string; label: string; kind: QuestionKind; required: boolean; options?: string[]; visible_if?: QuestionCondition; url_prefill?: boolean }
 export type FormDefinition = { name: string; route: string; label: string; source_doctype: string; type: string; layout: string; components: Array<{ id: string; type: 'public_form'; source_doctype: string; bindings: Record<string,string> }>; public_access: { enabled: boolean; allow_mutations: boolean; components: string[] } }
-export type FormSummary = { name: string; label: string; route: string; source_doctype: string; questions: Question[]; draftVersion?: string; active?: boolean }
+export type FormSummary = { name: string; label: string; route: string; source_doctype: string; questions: Question[]; draftVersion?: string; active?: boolean; acceptingResponses?: boolean }
 export type FormResponse = { id: string; form: string; route: string; form_version: string; created_at: string; answers: Record<string, unknown>; url_context?: Record<string, string> }
 export type ResponsePage = { data: FormResponse[]; meta: { total: number } }
 export const RESPONSE_DOCTYPE = 'Form Response'
@@ -55,8 +55,13 @@ export const engine = {
       let questions: Question[] = []
       try { questions = JSON.parse(component?.bindings.questions || '[]') as Question[] } catch { /* invalid legacy config */ }
       let active = false
-      try { await request(`/api/v1/v?route=${encodeURIComponent(view.route || '')}`); active = true } catch { /* draft or private view */ }
-      return { name: view.name || '', label: view.label || view.name || '', route: view.route || '', source_doctype: view.source_doctype || component?.source_doctype || '', questions, active }
+      let acceptingResponses = false
+      try {
+        const published = await request<{ view: FormDefinition }>(`/api/v1/v?route=${encodeURIComponent(view.route || '')}`)
+        active = true
+        acceptingResponses = published.view.public_access?.allow_mutations !== false
+      } catch { /* draft or private view */ }
+      return { name: view.name || '', label: view.label || view.name || '', route: view.route || '', source_doctype: view.source_doctype || component?.source_doctype || '', questions, active, acceptingResponses }
     }))
     return forms
   },
@@ -77,7 +82,7 @@ export const engine = {
     })()
     try { await responseTypePromise } catch (cause) { responseTypePromise = null; throw cause }
   },
-  async saveForm(form: FormSummary, activeView?: FormDefinition): Promise<{ version_id: string }> {
+  async saveForm(form: FormSummary, activeView?: FormDefinition, acceptingResponses = true): Promise<{ version_id: string }> {
     const bindings = { fields: 'answers_json', questions: JSON.stringify(form.questions), route: form.route, submit_label: 'Send feedback', success_message: 'Thank you for sharing your feedback' }
     let current = activeView
     if (!current) {
@@ -87,13 +92,20 @@ export const engine = {
     }
     const view: FormDefinition = current ?? { name: form.name, route: form.route, label: form.label, source_doctype: form.source_doctype, type: 'form', layout: 'single', components: [], public_access: { enabled: true, allow_mutations: true, components: ['form'] } }
     view.name = form.name; view.route = form.route; view.label = form.label; view.source_doctype = form.source_doctype
-    view.public_access = { enabled: true, allow_mutations: true, components: ['form'] }
+    view.public_access = { enabled: true, allow_mutations: acceptingResponses, components: ['form'] }
     view.components = [{ id: 'form', type: 'public_form', source_doctype: form.source_doctype, bindings }]
     const data = await request<{ version_id: string }>(`/api/v1/system/views${current ? `/${encodeURIComponent(form.name)}` : ''}`, { method: current ? 'PUT' : 'POST', body: JSON.stringify(view) })
     return data
   },
+  async setResponsesOpen(name: string, open: boolean): Promise<void> {
+    const view = await request<FormDefinition>(`/api/v1/system/views/${encodeURIComponent(name)}`)
+    if (!view.public_access?.enabled || !view.components?.some((component) => component.type === 'public_form')) throw new Error('This form is not currently published.')
+    view.public_access.allow_mutations = open
+    const result = await request<{ version_id: string }>(`/api/v1/system/views/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(view) })
+    await request(`/api/v1/system/config/versions/${encodeURIComponent(result.version_id)}/activate`, { method: 'POST', body: '{}' })
+  },
   async activate(versionId: string): Promise<void> { await request(`/api/v1/system/config/versions/${encodeURIComponent(versionId)}/activate`, { method: 'POST', body: '{}' }) },
-  async publicView(route: string): Promise<{ view: FormDefinition }> { return request(`/api/v1/v?route=${encodeURIComponent(route)}`) },
+  async publicView(route: string): Promise<{ view: FormDefinition; public_path_prefix?: string }> { return request(`/api/v1/v?route=${encodeURIComponent(route)}`) },
   async submit(route: string, answers: Record<string, unknown>, eventId: string, companyWebsite = '', urlContext: Record<string, string> = {}): Promise<unknown> { return request(`/api/v1/v?route=${encodeURIComponent(route)}`, { method: 'POST', headers: { 'Idempotency-Key': eventId }, body: JSON.stringify({ answers_json: { __hoja: { answers, url_context: urlContext } }, company_website: companyWebsite }) }) },
   async responses(route: string, limit = 100, offset = 0): Promise<ResponsePage> {
     const payload = await requestEnvelope<FormResponse[]>(`/api/v1/system/forms/responses?route=${encodeURIComponent(route)}&limit=${limit}&offset=${offset}`)

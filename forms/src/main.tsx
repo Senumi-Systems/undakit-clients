@@ -4,7 +4,6 @@ import App from './app'
 import Signup from './signup'
 import HojaLogin from './login'
 import Verify from './verify'
-import './style.css'
 
 const route = location.pathname.replace(/\/$/, '')
 let verificationToken = ''

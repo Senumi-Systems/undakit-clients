@@ -102,13 +102,50 @@ test('event RSVP publishes a shareable response link', async ({ page }) => {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) })
   })
   await page.route('**/api/v1/system/config/versions/rsvp-draft/activate', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { status: 'Active' } }) }))
+  await page.route('**/api/v1/v?route=*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { view: { label: 'Event RSVP', public_access: { enabled: true, allow_mutations: true, components: ['form'] }, components: [{ type: 'public_form', bindings: { questions: '[]' } }] }, public_path_prefix: '/s/tenant-rsvp' } }) }))
   await page.goto('/')
   await page.getByRole('button', { name: /Event RSVP/ }).click()
   await expect(page.getByLabel('Form title')).toHaveValue('Event RSVP')
   await page.getByRole('button', { name: 'Share', exact: true }).click()
   await page.getByRole('button', { name: 'Publish form' }).click()
   await expect(page.getByText('Published and ready to share.')).toBeVisible()
-  await expect(page.locator('.link-box span')).toContainText('route=%2Fforms%2Fevent-rsvp')
+  await expect(page.locator('.link-box span')).toContainText('/s/tenant-rsvp/?route=%2Fforms%2Fevent-rsvp')
+})
+
+test('closing a form blocks its public page and links include the tenant path', async ({ page, context }) => {
+  let view = {
+    name: 'form_customer_feedback', route: '/forms/customer-feedback', label: 'Customer feedback', source_doctype: 'Form Response', type: 'form', layout: 'single',
+    components: [{ id: 'form', type: 'public_form', source_doctype: 'Form Response', bindings: { questions: JSON.stringify([{ id: 'nps', field: 'recommend', label: 'How likely are you to recommend us?', kind: 'nps', required: true }]) } }],
+    public_access: { enabled: true, allow_mutations: true, components: ['form'] },
+  }
+  let version = 0
+  await context.route('**/api/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname
+    const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ data }) })
+    if (path.endsWith('/api/auth/me')) return json({ id: 'owner-1' })
+    if (path.endsWith('/api/v1/system/views') && request.method() === 'GET') return json([view])
+    if (path.endsWith('/api/v1/system/views/form_customer_feedback')) {
+      if (request.method() === 'GET') return json(view)
+      if (request.method() === 'PUT') { view = request.postDataJSON() as typeof view; version++; return json({ version_id: `form-version-${version}` }) }
+    }
+    if (/\/api\/v1\/system\/config\/versions\/form-version-\d+\/activate$/.test(path)) return json({ status: 'Active' })
+    if (path.endsWith('/api/v1/v')) return json({ view, public_path_prefix: '/s/tenant-hoja' })
+    return json({ error: { message: `Unexpected request: ${request.method()} ${path}` } }, 404)
+  })
+  await page.goto('/')
+  await page.locator('.saved-form').first().click()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await expect(page.locator('.link-box span')).toContainText('/s/tenant-hoja/?route=%2Fforms%2Fcustomer-feedback')
+  await page.getByRole('button', { name: 'Stop responses' }).click()
+  await expect(page.getByText('Not accepting inputs')).toBeVisible()
+  expect(view.public_access.allow_mutations).toBe(false)
+  await page.goto('/?route=%2Fforms%2Fcustomer-feedback')
+  await expect(page.getByRole('heading', { name: 'This form link is missing its workspace' })).toBeVisible()
+  await page.goto('/s/tenant-hoja/?route=%2Fforms%2Fcustomer-feedback')
+  await expect(page.getByRole('heading', { name: 'This form is closed' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'How likely are you to recommend us?' })).toHaveCount(0)
 })
 
 test('owner publishes a feedback form and an anonymous respondent submits it', async ({ page, context }) => {
@@ -146,7 +183,7 @@ test('owner publishes a feedback form and an anonymous respondent submits it', a
     if (/\/api\/v1\/system\/forms\/responses\/[^/]+$/.test(path) && request.method() === 'GET') return json({ id: 'resp-0001', form: 'form_customer_feedback', route: '/forms/customer-feedback', form_version: 'view-active', created_at: '2026-12-21', answers: savedAnswers || {}, url_context: savedContext })
     if (path.endsWith('/api/v1/v') && request.method() === 'GET') {
       if (!form) return json({}, 404)
-      return json({ view: form, components: (form.components as unknown[]), is_public: true })
+      return json({ view: form, components: (form.components as unknown[]), is_public: true, public_path_prefix: '/s/tenant-e2e' })
     }
     if (path.endsWith('/api/v1/v') && request.method() === 'POST') {
       submitIdempotencyKey = request.headers()['idempotency-key'] || ''

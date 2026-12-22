@@ -1,0 +1,118 @@
+export type QuestionKind = 'short_text' | 'long_text' | 'email' | 'phone' | 'single_choice' | 'multi_choice' | 'rating' | 'nps'
+export type QuestionCondition = { field: string; equals: string | number }
+export type Question = { id: string; field: string; label: string; kind: QuestionKind; required: boolean; options?: string[]; visible_if?: QuestionCondition; url_prefill?: boolean }
+export type FormDefinition = { name: string; route: string; label: string; source_doctype: string; type: string; layout: string; components: Array<{ id: string; type: 'public_form'; source_doctype: string; bindings: Record<string,string> }>; public_access: { enabled: boolean; allow_mutations: boolean; components: string[] } }
+export type FormSummary = { name: string; label: string; route: string; source_doctype: string; questions: Question[]; draftVersion?: string; active?: boolean }
+export type FormResponse = { id: string; form: string; route: string; form_version: string; created_at: string; answers: Record<string, unknown>; url_context?: Record<string, string> }
+export type ResponsePage = { data: FormResponse[]; meta: { total: number } }
+export const RESPONSE_DOCTYPE = 'Form Response'
+
+export class EngineError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = 'EngineError' }
+}
+
+function csrf(): string {
+  const item = document.cookie.split('; ').find((value) => value.startsWith('undakit_csrf='))
+  return item ? decodeURIComponent(item.slice('undakit_csrf='.length)) : ''
+}
+
+export function sitePrefix(): string {
+  const match = location.pathname.match(/^\/s\/([^/]+)/)
+  return match ? `/s/${match[1]}` : ''
+}
+
+let responseTypePromise: Promise<void> | null = null
+
+function sitePath(path: string): string {
+  const prefix = sitePrefix()
+  return `${prefix}${path.startsWith('/') ? path : `/${path}`}`
+}
+
+async function requestEnvelope<T>(path: string, init?: RequestInit): Promise<{ data?: T; meta?: { total?: number }; error?: { message?: string } }> {
+  const headers = new Headers(init?.headers)
+  headers.set('Accept', 'application/json')
+  if (init?.body) headers.set('Content-Type', 'application/json')
+  const token = csrf()
+  if (token && init?.method && init.method !== 'GET') headers.set('X-Undakit-CSRF-Token', token)
+  const response = await fetch(sitePath(path), { ...init, headers, credentials: 'include' })
+  const payload = await response.json().catch(() => ({})) as { data?: T; meta?: { total?: number }; error?: { message?: string } }
+  if (!response.ok) throw new EngineError(response.status === 401 || response.status === 403 ? `Sign in to the workspace to manage forms (HTTP ${response.status}).` : payload.error?.message || `Engine request failed (${response.status})`, response.status)
+  return payload
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const payload = await requestEnvelope<T>(path, init)
+  return (payload.data ?? payload) as T
+}
+
+export const engine = {
+  async currentUser(): Promise<unknown> { return request('/api/auth/me') },
+  async listForms(): Promise<FormSummary[]> {
+    const payload = await request<unknown>('/api/v1/system/views')
+    const views = Array.isArray(payload) ? payload as Array<Partial<FormDefinition> & { components?: FormDefinition['components'] }> : []
+    const forms = await Promise.all(views.filter((view) => view.components?.some((component) => component.type === 'public_form')).map(async (view) => {
+      const component = view.components?.find((item) => item.type === 'public_form')
+      let questions: Question[] = []
+      try { questions = JSON.parse(component?.bindings.questions || '[]') as Question[] } catch { /* invalid legacy config */ }
+      let active = false
+      try { await request(`/api/v1/v?route=${encodeURIComponent(view.route || '')}`); active = true } catch { /* draft or private view */ }
+      return { name: view.name || '', label: view.label || view.name || '', route: view.route || '', source_doctype: view.source_doctype || component?.source_doctype || '', questions, active }
+    }))
+    return forms
+  },
+  async ensureResponseType(): Promise<void> {
+    if (!responseTypePromise) responseTypePromise = (async () => {
+    const name = RESPONSE_DOCTYPE
+    const definition = { name, module: 'Forms', title_field: 'name', fields: [{ fieldname: 'answers_json', label: 'Answers', fieldtype: 'JSON', hidden: false }], public_access: { enabled: true, fields: ['answers_json'] } }
+    try {
+      await request('/api/v1/system/doctype?activate=true', { method: 'POST', body: JSON.stringify(definition) })
+    } catch (cause) {
+      if (!(cause instanceof EngineError) || cause.status !== 409) throw cause
+      const existing = await request<{ doctype?: { name?: string; module?: string; fields?: Array<{ fieldname?: string; fieldtype?: string }>; public_access?: { enabled?: boolean; fields?: string[] } }; status?: string }>(`/api/v1/system/doctype/${encodeURIComponent(name)}`)
+      const answerField = existing.doctype?.fields?.find((field) => field.fieldname === 'answers_json')
+      const isCompatible = existing.doctype?.name === name && existing.doctype.module === 'Forms' && answerField?.fieldtype === 'JSON' && existing.doctype.public_access?.enabled === true && existing.doctype.public_access.fields?.includes('answers_json')
+      if (!isCompatible) throw new Error(`Shared DocType “${name}” already exists but is not configured for public form answers. Ask a workspace admin to review it.`)
+      if (existing.status !== 'Active') throw new Error(`Shared DocType “${name}” exists as a draft. Activate it in the workspace before saving forms.`)
+    }
+    })()
+    try { await responseTypePromise } catch (cause) { responseTypePromise = null; throw cause }
+  },
+  async saveForm(form: FormSummary, activeView?: FormDefinition): Promise<{ version_id: string }> {
+    const bindings = { fields: 'answers_json', questions: JSON.stringify(form.questions), route: form.route, submit_label: 'Send feedback', success_message: 'Thank you for sharing your feedback' }
+    let current = activeView
+    if (!current) {
+      const payload = await request<unknown>('/api/v1/system/views')
+      const views = Array.isArray(payload) ? payload as Array<Partial<FormDefinition>> : []
+      if (views.some((view) => view.name === form.name)) current = await request<FormDefinition>(`/api/v1/system/views/${encodeURIComponent(form.name)}`)
+    }
+    const view: FormDefinition = current ?? { name: form.name, route: form.route, label: form.label, source_doctype: form.source_doctype, type: 'form', layout: 'single', components: [], public_access: { enabled: true, allow_mutations: true, components: ['form'] } }
+    view.name = form.name; view.route = form.route; view.label = form.label; view.source_doctype = form.source_doctype
+    view.public_access = { enabled: true, allow_mutations: true, components: ['form'] }
+    view.components = [{ id: 'form', type: 'public_form', source_doctype: form.source_doctype, bindings }]
+    const data = await request<{ version_id: string }>(`/api/v1/system/views${current ? `/${encodeURIComponent(form.name)}` : ''}`, { method: current ? 'PUT' : 'POST', body: JSON.stringify(view) })
+    return data
+  },
+  async activate(versionId: string): Promise<void> { await request(`/api/v1/system/config/versions/${encodeURIComponent(versionId)}/activate`, { method: 'POST', body: '{}' }) },
+  async publicView(route: string): Promise<{ view: FormDefinition }> { return request(`/api/v1/v?route=${encodeURIComponent(route)}`) },
+  async submit(route: string, answers: Record<string, unknown>, eventId: string, companyWebsite = '', urlContext: Record<string, string> = {}): Promise<unknown> { return request(`/api/v1/v?route=${encodeURIComponent(route)}`, { method: 'POST', headers: { 'Idempotency-Key': eventId }, body: JSON.stringify({ answers_json: { __hoja: { answers, url_context: urlContext } }, company_website: companyWebsite }) }) },
+  async responses(route: string, limit = 100, offset = 0): Promise<ResponsePage> {
+    const payload = await requestEnvelope<FormResponse[]>(`/api/v1/system/forms/responses?route=${encodeURIComponent(route)}&limit=${limit}&offset=${offset}`)
+    return { data: payload.data || [], meta: { total: payload.meta?.total ?? payload.data?.length ?? 0 } }
+  },
+  async responseDetail(route: string, id: string): Promise<FormResponse> {
+    return request(`/api/v1/system/forms/responses/${encodeURIComponent(id)}?route=${encodeURIComponent(route)}`)
+  },
+  async exportResponses(route: string): Promise<string> {
+    const headers = new Headers({ Accept: 'text/csv' })
+    const token = csrf()
+    if (token) headers.set('X-Undakit-CSRF-Token', token)
+    const response = await fetch(sitePath(`/api/v1/system/forms/responses/export?route=${encodeURIComponent(route)}`), { headers, credentials: 'include' })
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({})) as { error?: { message?: string } }
+      throw new EngineError(response.status === 401 || response.status === 403 ? `Sign in to the workspace to export responses (HTTP ${response.status}).` : payload.error?.message || `Engine export failed (${response.status})`, response.status)
+    }
+    return response.text()
+  },
+  async track(route: string, event: 'opened'|'started', eventId: string): Promise<void> { await request(`/api/v1/v/forms/analytics?route=${encodeURIComponent(route)}`, { method:'POST', body:JSON.stringify({ event, event_id:eventId }) }) },
+  async analytics(route: string, from: string, to: string): Promise<{opened:number;started:number;submitted:number}> { return request(`/api/v1/system/forms/analytics?route=${encodeURIComponent(route)}&from=${from}&to=${to}`) },
+}

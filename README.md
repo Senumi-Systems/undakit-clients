@@ -6,6 +6,7 @@ One repository for the Undakit web workspace, Android app, and TypeScript client
 
 ```text
 web/       React workspace and authoring UI
+forms/     standalone public forms authoring and respondent client
 mobile/    Kotlin and Jetpack Compose client
 sdk/       TypeScript SDK for Engine extensions and clients
 ```
@@ -39,6 +40,16 @@ bun install --frozen-lockfile
 bun run build
 bun test
 ```
+
+### Forms client
+
+```bash
+cd forms
+bun install
+bun run dev
+```
+
+The forms client uses the active tenant Engine session for authoring and serves public respondent links without requiring a respondent account. See [forms/README.md](forms/README.md) for the Engine routes and data model.
 
 For the full check commands and contract-sync instructions, see [Contributing](CONTRIBUTING.md).
 

@@ -1,10 +1,13 @@
 .git
+.github
 **/node_modules
 dist
 ui
 coverage
-test-results
 docs
 scripts
+playwright-report
+test-results
+*.log
 .env
 .env.*

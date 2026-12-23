@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { engine, sitePrefix } from './engine'
+import { engine, sitePrefix, storefrontTenantPrefix } from './engine'
 
-afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState({}, '', '/') })
+afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState({}, '', '/'); document.cookie = 'undakit_site=; Max-Age=0; path=/' })
 
 describe('forms Engine adapter', () => {
   it('treats Engine null views as an empty workspace', async () => {
@@ -28,8 +28,26 @@ describe('forms Engine adapter', () => {
     vi.stubGlobal('fetch', fetchMock)
     await engine.submit('/forms/feedback', { overall_rating: 5 }, 'opaque-session-uuid', '', { utm_source: 'newsletter' })
     expect(fetchMock.mock.calls[0][0]).toBe('/s/acme/api/v1/v?route=%2Fforms%2Ffeedback')
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ answers_json: { __hoja: { answers: { overall_rating: 5 }, url_context: { utm_source: 'newsletter' } } }, company_website: '' })
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ answers_json: { __public_form: { answers: { overall_rating: 5 }, url_context: { utm_source: 'newsletter' } } }, company_website: '' })
     expect(fetchMock.mock.calls[0][1].headers.get('Idempotency-Key')).toBe('opaque-session-uuid')
+  })
+
+  it('keeps the active Engine tenant in local storefront links from the unscoped dev workspace', () => {
+    document.cookie = 'undakit_site=site-1797917207217751056; path=/'
+    expect(storefrontTenantPrefix()).toBe('/s/site-1797917207217751056')
+  })
+
+  it('updates an existing managed storefront validation script to the current definition', async () => {
+    const definition = { name: 'storefront_sales_order_before_insert_v1', script_type: 'doc_event' as const, doctype: 'Sales Order', event: 'before_insert' as const, priority: 10, timeout_ms: 5000, script: 'return { doc: __undakit_event__.doc };' }
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ ...definition, script: 'old version', is_active: true }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { status: 'ok' } }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(engine.ensureLifecycleScript(definition)).resolves.toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][0]).toBe(`/api/v1/system/script/${definition.name}`)
+    expect(fetchMock.mock.calls[1][1].method).toBe('PUT')
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(definition)
   })
 
   it('reads the public view envelope returned by Engine', async () => {
@@ -67,11 +85,15 @@ describe('forms Engine adapter', () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'doctype.already_exists', message: 'DocType already exists' } }), { status: 409 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { status: 'Active', doctype: { name: 'Form Response', module: 'Forms', fields: [{ fieldname: 'answers_json', fieldtype: 'JSON' }], public_access: { enabled: true, fields: ['answers_json'] } } } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { status: 'Active' } }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     await expect(engine.ensureResponseType()).resolves.toBeUndefined()
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/system/doctype?activate=true')
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).name).toBe('Form Response')
     expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/system/doctype/Form%20Response')
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/v1/system/doctype/Form%20Response?activate=true')
+    const update = JSON.parse(fetchMock.mock.calls[2][1].body) as { public_access: { allow_create?: boolean; create_fields?: string[] } }
+    expect(update.public_access).toMatchObject({ allow_create: true, create_fields: ['answers_json'] })
   })
 })

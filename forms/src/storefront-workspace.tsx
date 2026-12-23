@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, ClipboardList, Copy, ImagePlus, Package, Plus, Sto
 import HojaStorefront, { type StorefrontPreview } from './storefront'
 import { storefrontImageUrl, uploadStorefrontImage } from './storefront-files'
 import { ensureStorefrontDocTypes, loadStorefrontRecords, publishStorefrontRecords } from './storefront-records'
+import { rememberDevStorefrontTenant, sitePrefix, storefrontTenantPrefix } from './engine'
 import './storefront-workspace.css'
 
 type Pack = { id: string; label: string; price: string; available: boolean }
@@ -41,6 +42,11 @@ const starter = (kind: Settings['business_kind']): Settings => ({
   ],
 })
 const safeSlug = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 63)
+const jsonArray = <T,>(value: unknown): T[] => {
+  if (Array.isArray(value)) return value as T[]
+  if (typeof value !== 'string') return []
+  try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed as T[] : [] } catch { return [] }
+}
 
 export default function StorefrontWorkspace() {
   const [settings, setSettings] = useState<Settings>(() => starter('dairy'))
@@ -49,7 +55,6 @@ export default function StorefrontWorkspace() {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [publicURL, setPublicURL] = useState('')
   const [uploadingProduct, setUploadingProduct] = useState('')
   const [productImageError, setProductImageError] = useState<Record<string, string>>({})
   const [logoUploading, setLogoUploading] = useState(false)
@@ -59,8 +64,11 @@ export default function StorefrontWorkspace() {
 
   useEffect(() => {
     let active = true
-    loadStorefrontRecords().then(({ settings: profiles, products, flows }) => {
+    loadStorefrontRecords().then(async ({ settings: profiles, products, flows }) => {
       if (!active) return
+      // Keep existing storefront tenants current when a new customer flow type
+      // adds its own Engine-managed record contract.
+      await ensureStorefrontDocTypes()
       setSetupComplete(true)
       if (!profiles.length) return
       const profile = profiles.find((item) => item.status === 'published') || profiles[0]
@@ -74,10 +82,11 @@ export default function StorefrontWorkspace() {
         logo: typeof profile.logo === 'string' ? profile.logo : undefined,
         hero: { ...heroDefaults(businessKind), eyebrow: String(profile.hero_eyebrow || ''), title: String(profile.hero_title || ''), description: String(profile.hero_description || ''), action: String(profile.hero_action || '') },
         copy: { ...copyDefaults(businessKind), catalogue_eyebrow: String(profile.catalogue_eyebrow || copyDefaults(businessKind).catalogue_eyebrow), catalogue_title: String(profile.catalogue_title || copyDefaults(businessKind).catalogue_title), bag_title: String(profile.bag_title || 'YOUR BAG'), checkout_title: String(profile.checkout_title || 'Order details') },
-        products: products.filter((item) => item.status !== 'archived').map((item) => ({ id: String(item.product_id || item.name), name: String(item.product_name || ''), description: String(item.description || ''), image: typeof item.image === 'string' ? item.image : undefined, available: Boolean(item.available), packs: Array.isArray(item.pack_sizes_json) ? item.pack_sizes_json.map((pack) => ({ id: String(pack.id || ''), label: String(pack.label || ''), price: String(pack.price || '0'), available: Boolean(pack.available) })) : [] })),
-        flows: flows.filter((item) => item.status !== 'archived').map((item) => ({ id: String(item.flow_id || item.name), type: item.flow_type === 'custom_request' ? 'custom_request' : 'product_order', title: String(item.title || ''), description: String(item.description || ''), confirmation: String(item.confirmation || ''), enabled: item.status === 'published', fields: Array.isArray(item.fields_json) ? item.fields_json as Field[] : [] })),
+        products: products.filter((item) => item.status !== 'archived').map((item) => ({ id: String(item.product_id || item.name), name: String(item.product_name || ''), description: String(item.description || ''), image: typeof item.image === 'string' ? item.image : undefined, available: Boolean(item.available), packs: jsonArray<{ id?: string; label?: string; price?: string|number; available?: boolean }>(item.pack_sizes_json).map((pack) => ({ id: String(pack.id || ''), label: String(pack.label || ''), price: String(pack.price || '0'), available: Boolean(pack.available) })) })),
+        flows: flows.filter((item) => item.status !== 'archived').map((item) => ({ id: String(item.flow_id || item.name), type: item.flow_type === 'custom_request' ? 'custom_request' : 'product_order', title: String(item.title || ''), description: String(item.description || ''), confirmation: String(item.confirmation || ''), enabled: item.status === 'published', fields: jsonArray<Field>(item.fields_json) })),
         published: profile.status === 'published',
       }
+      if (import.meta.env.DEV) rememberDevStorefrontTenant(loaded.slug)
       setSettings(loaded); setKind(businessKind)
     }).catch(() => {
       if (!active) return
@@ -92,7 +101,8 @@ export default function StorefrontWorkspace() {
   }, [])
 
   const set = <K extends keyof Settings>(field: K, value: Settings[K]) => setSettings((old) => ({ ...old, [field]: value, published: false }))
-  const url = useMemo(() => `${location.origin}/shop/${settings.slug}`, [settings.slug])
+  const url = useMemo(() => `${location.origin}${storefrontTenantPrefix()}/shop/${settings.slug}`, [settings.slug])
+  const displayedURL = import.meta.env.DEV ? url : ''
   const previewStore = useMemo<StorefrontPreview>(() => ({ business_name: settings.business_name || 'Your business', business_kind: settings.business_kind, primary_color: settings.primary_color, logo: settings.logo, hero: settings.hero, copy: settings.copy, products: settings.products.filter((product) => product.available).map((product) => ({ id: product.id, name: product.name || 'Untitled product', description: product.description, image: product.image, packs: product.packs.map((pack) => ({ ...pack, price: Number(pack.price) || 0 })) })), flows: settings.flows.filter((flow) => flow.enabled).map((flow) => ({ ...flow, version: 1 })) }), [settings])
   const createFlow = (type: Flow['type']) => {
     const flow: Flow = type === 'product_order'
@@ -157,15 +167,15 @@ export default function StorefrontWorkspace() {
     setBusy(true)
     try {
       await publishStorefrontRecords(payload)
+      if (import.meta.env.DEV) rememberDevStorefrontTenant(payload.slug)
       const saved = { ...payload, published: true }
       if (import.meta.env.DEV) localStorage.setItem(key, JSON.stringify(saved))
       setSettings(saved)
-      setPublicURL(import.meta.env.DEV ? url : '')
       setMessage('Storefront content published to Engine. Cloud hostname assignment is not configured yet.')
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Storefront could not be published.') }
     finally { setBusy(false) }
   }
-  const copyURL = async () => { try { await navigator.clipboard.writeText(publicURL); setCopied(true); window.setTimeout(() => setCopied(false), 1600) } catch { setMessage('Copy was unavailable. Select and copy the storefront link.') } }
+  const copyURL = async () => { try { await navigator.clipboard.writeText(displayedURL); setCopied(true); window.setTimeout(() => setCopied(false), 1600) } catch { setMessage('Copy was unavailable. Select and copy the storefront link.') } }
 
   return <div className="store-workspace">
     <section className="editor-heading"><div className="heading-row"><div><p className="eyebrow">CUSTOMER STOREFRONT</p><h1>Storefront</h1><p>Manage what customers can buy and the questions they answer.</p></div><div className="store-workspace-status"><span className={settings.published ? 'is-published' : ''}/>{settings.published ? 'Engine saved' : 'Draft'}</div></div>
@@ -186,6 +196,6 @@ export default function StorefrontWorkspace() {
       <aside className="builder-help"><div className="tip-mark"><ClipboardList size={17}/></div><h3>One clear action</h3><p>Product orders collect a cart and fulfilment details. Request flows collect a brief and give staff room to review before quoting.</p><div className="tip-rule"/><p className="helper">Add only the questions needed for this customer journey. Disabled flows stay in draft.</p></aside>
     </div>}
     {section === 'preview' && <div className="storefront-preview"><div className="storefront-preview-note"><span><b>Customer view</b> · Previewing your current draft. Orders and requests are disabled.</span><button className="secondary" onClick={() => setSection('business')}>Back to setup</button></div>{previewStore.flows.length ? <HojaStorefront key={JSON.stringify([previewStore.business_name, previewStore.business_kind, previewStore.products, previewStore.flows])} previewStore={previewStore}/> : <div className="storefront-preview-empty"><h2>Your storefront is taking shape</h2><p>Add an enabled customer flow to preview checkout alongside your products.</p><button className="primary" onClick={() => setSection('flows')}>Create a customer flow <ArrowUpRight size={15}/></button></div>}</div>}
-    {section !== 'preview' && <footer className="store-workspace-footer">{message && <p role="status">{message}</p>}{publicURL && settings.published && <div className="store-published-link"><span>{import.meta.env.DEV ? 'Local preview link' : 'Storefront link'}<a href={publicURL} target="_blank" rel="noreferrer">{publicURL}<ArrowUpRight size={14}/></a></span><button className="secondary" onClick={() => void copyURL()}><Copy size={15}/>{copied ? 'Copied' : 'Copy link'}</button></div>}<button className="primary" disabled={busy} onClick={() => void publish()}>{busy ? 'Publishing…' : settings.published ? 'Update storefront' : 'Publish storefront'} <Store size={16}/></button></footer>}
+    {section !== 'preview' && <footer className="store-workspace-footer">{message && <p role="status">{message}</p>}{displayedURL && settings.published && <div className="store-published-link"><span>{import.meta.env.DEV ? 'Local preview link' : 'Storefront link'}<a href={displayedURL} target="_blank" rel="noreferrer">{displayedURL}<ArrowUpRight size={14}/></a></span><button className="secondary" onClick={() => void copyURL()}><Copy size={15}/>{copied ? 'Copied' : 'Copy link'}</button></div>}<button className="primary" disabled={busy} onClick={() => void publish()}>{busy ? 'Publishing…' : settings.published ? 'Update storefront' : 'Publish storefront'} <Store size={16}/></button></footer>}
   </div>
 }

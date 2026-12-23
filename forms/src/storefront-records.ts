@@ -1,4 +1,4 @@
-import { engine } from './engine'
+import { engine, type LifecycleScriptDefinition } from './engine'
 
 export type StorefrontRecord = { name: string; [field: string]: unknown }
 
@@ -14,6 +14,11 @@ const normalizeJson = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(normalizeJson)
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, normalizeJson(item)]))
   return value
+}
+const jsonArray = (value: unknown): unknown[] => {
+  if (Array.isArray(value)) return value
+  if (typeof value !== 'string') return []
+  try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed : [] } catch { return [] }
 }
 const sameFlowDefinition = (record: StorefrontRecord, flow: { type: string; title: string; description: string; confirmation: string; fields: unknown[] }, confirmation: string) =>
   record.flow_type === flow.type && record.title === flow.title && record.description === flow.description && record.confirmation === confirmation &&
@@ -35,6 +40,16 @@ const storefrontDocTypes = [
     public_access: { enabled: true, list: true, read: true, fields: ['flow_id', 'flow_version', 'flow_type', 'title', 'description', 'fields_json', 'confirmation'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'modified', sort_order: 'DESC', max_limit: 100, cache_max_age: 60 },
     fields: [field('flow_id', 'Data', 'Stable Flow ID', { reqd: true }), field('flow_version', 'Int', 'Flow Version', { reqd: true, default: '1' }), field('flow_type', 'Select', 'Flow Type', { options: 'product_order\ncustom_request\nbooking\nregistration\nservice_request', reqd: true }), field('title', 'Data', 'Customer Flow Title', { reqd: true, in_list_view: true }), field('description', 'Text', 'Customer Flow Description'), field('fields_json', 'JSON', 'Published Field Definitions', { reqd: true }), field('confirmation', 'Text', 'Customer Confirmation Content'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
   },
+  {
+    name: 'Sales Order', module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
+    public_access: { enabled: true, allow_create: true, fields: ['reference'], create_fields: ['reference', 'flow_id', 'flow_version', 'cart_json', 'customer_answers_json', 'items_json', 'total'] },
+    fields: [field('reference', 'Data', 'Order Reference', { reqd: true, unique: true, in_list_view: true }), field('source_record', 'Data', 'Source Record'), field('flow_id', 'Data', 'Customer Flow'), field('flow_version', 'Int', 'Flow Version'), field('cart_json', 'JSON', 'Submitted Cart'), field('customer_answers_json', 'JSON', 'Customer Details'), field('items_json', 'JSON', 'Purchased Items', { reqd: true }), field('total', 'Currency', 'Total', { reqd: true, in_list_view: true }), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name', { in_list_view: true }), field('contact_phone', 'Data', 'Contact Phone'), field('fulfilment_method', 'Select', 'Fulfilment Method', { options: 'Pickup\nDelivery', in_list_view: true }), field('fulfilment_address', 'Text', 'Delivery Address'), field('payment_status', 'Select', 'Payment Status', { options: 'Pending\nSucceeded\nFailed\nRefunded', default: 'Pending', in_list_view: true }), field('assignee', 'Data', 'Assignee'), field('evidence', 'Text', 'Evidence'), field('status', 'Data', 'Status', { default: 'Draft', in_list_view: true })],
+  },
+  {
+    name: 'Customer Request', module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
+    public_access: { enabled: true, allow_create: true, fields: ['reference'], create_fields: ['reference', 'flow_id', 'flow_version', 'request_data_json'] },
+    fields: [field('reference', 'Data', 'Request Reference', { reqd: true, unique: true, in_list_view: true }), field('source_record', 'Data', 'Source Record'), field('flow_id', 'Data', 'Customer Flow', { reqd: true, in_list_view: true }), field('flow_version', 'Int', 'Flow Version', { reqd: true }), field('request_data_json', 'JSON', 'Customer Request Details', { reqd: true }), field('customer_name', 'Data', 'Customer Name', { in_list_view: true }), field('customer_phone', 'Data', 'Customer Phone'), field('fulfilment_method', 'Data', 'Pickup or Delivery'), field('fulfilment_address', 'Text', 'Delivery Address'), field('status', 'Select', 'Request Status', { options: 'Awaiting Review\nClarification Requested\nQuoted\nAccepted\nDeclined\nCompleted', default: 'Awaiting Review', in_list_view: true })],
+  },
 ]
 
 export async function ensureStorefrontDocTypes(): Promise<void> {
@@ -46,7 +61,92 @@ export async function ensureStorefrontDocTypes(): Promise<void> {
       throw new Error(`Could not set up the storefront workspace. Please try again.`)
     }
   }
+  await engine.ensureLifecycleScript({ name: 'storefront_sales_order_before_insert_v1', script_type: 'doc_event', doctype: 'Sales Order', event: 'before_insert', priority: 10, timeout_ms: 5000, script: salesOrderBeforeInsert })
+  await engine.ensureLifecycleScript({ name: 'storefront_customer_request_before_insert_v1', script_type: 'doc_event', doctype: 'Customer Request', event: 'before_insert', priority: 10, timeout_ms: 5000, script: customerRequestBeforeInsert })
 }
+
+const salesOrderBeforeInsert = `
+var doc = __undakit_event__.doc;
+var flows = undakit.getList("Customer Flow", { filters: { flow_id: doc.flow_id, status: "published" }, orderBy: "name asc", limit: 100 });
+var flow = flows.find(function (item) { return Number(item.flow_version) === Number(doc.flow_version) && item.flow_type === "product_order"; });
+if (!flow) throw new Error("This product order flow is no longer available.");
+var fields = typeof flow.fields_json === "string" ? JSON.parse(flow.fields_json) : flow.fields_json;
+var answers = doc.customer_answers_json || {};
+if (typeof answers === "string") answers = JSON.parse(answers);
+if (!answers || typeof answers !== "object" || Array.isArray(answers)) throw new Error("Customer details are invalid.");
+var declared = {};
+for (var f = 0; f < fields.length; f++) declared[fields[f].id] = fields[f];
+for (var key in answers) if (!declared[key]) throw new Error("An undeclared customer answer was submitted.");
+for (var i = 0; i < fields.length; i++) {
+  var field = fields[i]; var value = answers[field.id];
+  var visible = !field.visible_when || String(answers[field.visible_when.field_id] || "") === String(field.visible_when.equals);
+  if (!visible) { delete answers[field.id]; continue; }
+  if (field.required && (value === undefined || value === null || String(value).trim() === "")) throw new Error("Complete all required customer details.");
+  if (value === undefined || value === null || value === "") continue;
+  if (typeof value !== "string" || value.length > 4000) throw new Error("A customer answer is too long or invalid.");
+  if (field.type === "select" && !field.options.includes(value)) throw new Error("Choose an available answer.");
+  if (field.type === "date" && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || Number.isNaN(Date.parse(value)))) throw new Error("Enter a valid date.");
+  if (field.type === "time" && !/^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$/.test(value)) throw new Error("Enter a valid time.");
+  if (field.type === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error("Enter a valid email address.");
+}
+var method = String(answers.delivery_method || "");
+if (method !== "Pickup" && method !== "Delivery") throw new Error("Choose pickup or delivery.");
+if (method === "Delivery" && !String(answers.address || "").trim()) throw new Error("Enter a delivery address.");
+var cart = doc.cart_json;
+if (typeof cart === "string") cart = JSON.parse(cart);
+if (!Array.isArray(cart) || cart.length < 1 || cart.length > 50) throw new Error("Your bag is empty or invalid.");
+var products = undakit.getList("Storefront Product", { filters: { status: "published" }, orderBy: "name asc", limit: 100 });
+var snapshot = []; var total = 0;
+for (var lineIndex = 0; lineIndex < cart.length; lineIndex++) {
+  var line = cart[lineIndex]; var quantity = Number(line.quantity);
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new Error("Product quantity is invalid.");
+  var product = products.find(function (item) { return item.product_id === line.product_id; });
+  if (!product || !(product.available === true || Number(product.available) === 1)) throw new Error("A selected product is unavailable.");
+  var packs = typeof product.pack_sizes_json === "string" ? JSON.parse(product.pack_sizes_json) : product.pack_sizes_json;
+  var pack = Array.isArray(packs) ? packs.find(function (item) { return item.id === line.pack_size_id && item.available === true; }) : null;
+  var price = pack ? Number(pack.price) : NaN;
+  if (!pack || !Number.isFinite(price) || price < 0) throw new Error("A selected pack size is unavailable.");
+  var lineTotal = Math.round(price * quantity * 100) / 100;
+  snapshot.push({ product_id: product.product_id, name: product.product_name, pack_size_id: pack.id, pack_label: pack.label, quantity: quantity, unit_price: price, line_total: lineTotal });
+  total = Math.round((total + lineTotal) * 100) / 100;
+}
+  doc.items_json = JSON.stringify(snapshot); doc.customer_answers_json = JSON.stringify(answers); doc.total = total; doc.currency = "KES";
+doc.contact_name = String(answers.contact_name || "").trim(); doc.contact_phone = String(answers.contact_phone || "").trim();
+doc.fulfilment_method = method; doc.fulfilment_address = method === "Delivery" ? String(answers.address || "").trim() : "";
+doc.payment_status = "Pending"; doc.status = "Submitted"; doc.reference = "ORD-" + doc.name;
+return { doc: doc };
+`
+
+const customerRequestBeforeInsert = `
+var doc = __undakit_event__.doc;
+var flows = undakit.getList("Customer Flow", { filters: { flow_id: doc.flow_id, status: "published" }, orderBy: "name asc", limit: 100 });
+var flow = flows.find(function (item) { return Number(item.flow_version) === Number(doc.flow_version) && item.flow_type === "custom_request"; });
+if (!flow) throw new Error("This request flow is no longer available.");
+var fields = typeof flow.fields_json === "string" ? JSON.parse(flow.fields_json) : flow.fields_json;
+var answers = doc.request_data_json;
+if (typeof answers === "string") answers = JSON.parse(answers);
+if (!answers || typeof answers !== "object" || Array.isArray(answers)) throw new Error("Request details are invalid.");
+var declared = {};
+for (var f = 0; f < fields.length; f++) declared[fields[f].id] = fields[f];
+for (var key in answers) if (!declared[key]) throw new Error("An undeclared request answer was submitted.");
+for (var i = 0; i < fields.length; i++) {
+  var field = fields[i]; var value = answers[field.id];
+  var visible = !field.visible_when || String(answers[field.visible_when.field_id] || "") === String(field.visible_when.equals);
+  if (!visible) { delete answers[field.id]; continue; }
+  if (field.required && (value === undefined || value === null || String(value).trim() === "")) throw new Error("Complete all required request details.");
+  if (value === undefined || value === null || value === "") continue;
+  if (typeof value !== "string" || value.length > 4000) throw new Error("A request answer is too long or invalid.");
+  if (field.type === "select" && !field.options.includes(value)) throw new Error("Choose an available answer.");
+  if (field.type === "date" && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || Number.isNaN(Date.parse(value)))) throw new Error("Enter a valid date.");
+  if (field.type === "time" && !/^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$/.test(value)) throw new Error("Enter a valid time.");
+  if (field.type === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error("Enter a valid email address.");
+}
+doc.request_data_json = JSON.stringify(answers); doc.customer_name = String(answers.contact_name || "").trim(); doc.customer_phone = String(answers.contact_phone || "").trim();
+doc.fulfilment_method = String(answers.delivery_method || ""); doc.fulfilment_address = doc.fulfilment_method === "Delivery" ? String(answers.address || "").trim() : "";
+if (doc.fulfilment_method === "Delivery" && !doc.fulfilment_address) throw new Error("Enter a delivery address.");
+doc.reference = "REQ-" + doc.name; doc.status = "Awaiting Review";
+return { doc: doc };
+`
 
 export async function loadStorefrontRecords() {
   const [settings, products, flows] = await Promise.all([
@@ -189,5 +289,9 @@ export async function readPublishedStorefront(): Promise<{ settings: PublicStore
   ])
   const profile = settings[0]
   if (!profile?.business_name) throw new Error('This storefront has not been published.')
-  return { settings: profile, products, flows }
+  return {
+    settings: profile,
+    products: products.map((record) => ({ ...record, pack_sizes_json: jsonArray(record.pack_sizes_json) as PublicStorefrontRecord['pack_sizes_json'] })),
+    flows: flows.map((record) => ({ ...record, fields_json: jsonArray(record.fields_json) as PublicStorefrontRecord['fields_json'] })),
+  }
 }

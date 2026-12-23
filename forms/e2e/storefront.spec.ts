@@ -7,15 +7,44 @@ async function openWorkspace(page: Page) {
   await page.route('**/api/cloud/billing', (route) => route.fulfill({ json: { state: 'trial', billing_email: 'owner@example.test', workspaces_used: 1, plan: { name: 'Starter', currency: 'KES', monthly_price_minor: 0 }, invoices: [] } }))
   await page.route('**/api/v1/system/views', (route) => route.fulfill({ json: { data: [] } }))
   await page.route('**/api/v1/system/doctype*', (route) => route.fulfill({ status: 201, json: { data: { status: 'Active' } } }))
+  const scripts = new Map<string, Record<string, unknown>>()
+  await page.route('**/api/v1/system/script**', async (route) => {
+    const request = route.request()
+    const name = decodeURIComponent(new URL(request.url()).pathname.split('/').at(-1) || '')
+    if (request.method() === 'GET') return route.fulfill({ json: { data: [...scripts.values()] } })
+    const body = request.postDataJSON() as Record<string, unknown>
+    if (request.method() === 'POST') { scripts.set(String(body.name), { ...body, is_active: false }); return route.fulfill({ status: 201, json: { data: body } }) }
+    const current = scripts.get(name)
+    if (request.method() === 'PUT' && current) { scripts.set(name, { ...current, ...body }); return route.fulfill({ json: { data: { status: 'ok' } } }) }
+    return route.fulfill({ status: 404, json: { error: { message: 'script not found' } } })
+  })
   await page.route('**/api/v1/resource/**', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { data: [] } })
     const doctype = new URL(route.request().url()).pathname.split('/').at(-1)
     return route.fulfill({ status: route.request().method() === 'POST' ? 201 : 200, json: { data: { name: `demo-${doctype}` } } })
   })
-  await page.goto('/')
+  await page.goto('/s/site-test/forms')
   await expect(page.getByRole('button', { name: /Forms/, exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Storefront', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Storefront', exact: true })).toBeVisible()
+}
+
+async function mockPublishedStorefront(page: Page) {
+  const config = await page.evaluate(() => JSON.parse(localStorage.getItem('hoja-storefront-settings-v1') || 'null') as {
+    slug: string; business_name: string; business_kind: string; hero: Record<string, string>; copy: Record<string, string>; published?: boolean
+    products: Array<{ id: string; name: string; description: string; image?: string; available: boolean; packs: Array<{ id: string; label: string; price: string; available: boolean }> }>
+    flows: Array<{ id: string; type: string; title: string; description: string; confirmation: string; enabled: boolean; fields: unknown[] }>
+  })
+  const data: Record<string, Array<Record<string, unknown>>> = {
+    'Storefront Settings': [{ name: 'settings', business_name: config.business_name, storefront_slug: config.slug, business_kind: config.business_kind, brand_color: '#0F0F12', hero_eyebrow: config.hero.eyebrow, hero_title: config.hero.title, hero_description: config.hero.description, hero_action: config.hero.action, catalogue_eyebrow: config.copy.catalogue_eyebrow, catalogue_title: config.copy.catalogue_title, bag_title: config.copy.bag_title, checkout_title: config.copy.checkout_title, status: 'published' }],
+    'Storefront Product': config.products.map((product, index) => ({ name: `product-${index}`, product_id: product.id, product_name: product.name, description: product.description, image: product.image, available: product.available, pack_sizes_json: JSON.stringify(product.packs), sort_order: (index + 1) * 10, status: 'published' })),
+    'Customer Flow': config.flows.filter((flow) => flow.enabled).map((flow) => ({ name: flow.id, flow_id: flow.id, flow_version: 1, flow_type: flow.type, title: flow.title, description: flow.description, confirmation: flow.confirmation, fields_json: JSON.stringify(flow.fields), status: 'published' })),
+  }
+  await page.route('**/api/v1/public/resource/**', (route) => {
+    const doctype = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1) || '')
+    const records = data[doctype] || []
+    return route.fulfill({ json: { data: records, meta: { doctype, total: records.length } } })
+  })
 }
 
 test('account menu opens profile and billing and signs out of Hoja', async ({ page }) => {
@@ -66,8 +95,16 @@ test('start from scratch offers an empty setup and a guided flow creation', asyn
   await expect(page.getByLabel('Business name')).toHaveValue('')
   await expect(page.getByLabel('Business name')).toHaveAttribute('placeholder', 'My Business')
   await expect(page.getByPlaceholder('my-business')).toHaveValue('')
+  const businessInputTypography = await page.getByLabel('Business name').evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { fontSize: style.fontSize, fontWeight: style.fontWeight, color: style.color }
+  })
   await page.getByRole('button', { name: /Products · 0/ }).click()
   await page.getByRole('button', { name: 'Add product' }).click()
+  await expect.poll(() => page.getByPlaceholder('Pack size').evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { fontSize: style.fontSize, fontWeight: style.fontWeight, color: style.color }
+  })).toEqual(businessInputTypography)
   await page.route('**/api/v1/upload', async (route) => {
     expect(route.request().method()).toBe('POST')
     expect(route.request().postData()).toContain('Attach Image')
@@ -98,7 +135,7 @@ test('start from scratch offers an empty setup and a guided flow creation', asyn
   await page.screenshot({ path: 'test-results/hoja-storefront-product-image-preview.png', fullPage: true })
 })
 
-test('existing Hoja workspace sidebar opens storefront setup and local demo does not fake a dairy order', async ({ page }) => {
+test('dairy checkout sends an idempotent order request and only confirms the backend reference', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
   await openWorkspace(page)
   const engineWrites: Array<{ url: string; body: string }> = []
@@ -117,12 +154,14 @@ test('existing Hoja workspace sidebar opens storefront setup and local demo does
   await page.getByLabel('Business name').fill('Milk House')
   await page.getByRole('button', { name: 'Publish storefront' }).click()
   await expect(page.getByText('Storefront content published to Engine. Cloud hostname assignment is not configured yet.')).toBeVisible()
-  expect(engineWrites.filter((write) => write.url.includes('/api/v1/system/doctype')).length).toBe(3)
+  expect(engineWrites.filter((write) => write.url.includes('/api/v1/system/doctype')).length).toBeGreaterThanOrEqual(5)
   expect(engineWrites.some((write) => write.url.includes('Storefront%20Settings') && write.body.includes('DAIRY FROM OUR FARM'))).toBeTruthy()
   expect(engineWrites.some((write) => write.url.includes('Storefront%20Product') && write.body.includes('Fresh whole milk'))).toBeTruthy()
   expect(engineWrites.some((write) => write.url.includes('Customer%20Flow') && write.body.includes('product_order'))).toBeTruthy()
   const storeLink = (await page.locator('.store-published-link a').getAttribute('href'))!
+  expect(storeLink).toContain('/s/site-test/shop/milk-house')
   await page.evaluate(() => { const key = 'hoja-storefront-settings-v1'; const data = JSON.parse(localStorage.getItem(key)!); data.products[1].available = false; localStorage.setItem(key, JSON.stringify(data)) })
+  await mockPublishedStorefront(page)
   await page.goto(storeLink)
   await expect(page.getByRole('heading', { name: 'Milk and dairy', exact: true })).toBeVisible()
   await expect(page.getByText('1 of 2 products')).toBeVisible()
@@ -131,6 +170,7 @@ test('existing Hoja workspace sidebar opens storefront setup and local demo does
   await expect(page.getByRole('button', { name: 'Add 500 g jar Creamy yoghurt' })).toBeDisabled()
   await page.getByLabel('Filter by availability').selectOption('available')
   await page.evaluate(() => { const key = 'hoja-storefront-settings-v1'; const data = JSON.parse(localStorage.getItem(key)!); data.products[1].available = true; localStorage.setItem(key, JSON.stringify(data)) })
+  await mockPublishedStorefront(page)
   await page.reload()
   await page.screenshot({ path: 'test-results/hoja-storefront-customer.png', fullPage: true })
   await page.getByRole('searchbox', { name: 'Search products or pack sizes' }).fill('500 ml')
@@ -154,9 +194,19 @@ test('existing Hoja workspace sidebar opens storefront setup and local demo does
   await page.getByLabel('Your name').fill('Asha Demo')
   await page.getByLabel('Phone number').fill('+254700000000')
   await page.getByLabel('Pickup or delivery').selectOption('Pickup')
+  let submittedOrder: Record<string, unknown> | null = null
+  let idempotencyKey = ''
+  await page.route('**/api/v1/public/resource/Sales%20Order', async (route) => {
+    submittedOrder = route.request().postDataJSON() as Record<string, unknown>
+    idempotencyKey = route.request().headers()['idempotency-key'] || ''
+    await route.fulfill({ status: 201, json: { data: { reference: 'SO-LOCAL-TEST-1' } } })
+  })
   await page.getByRole('button', { name: /Place order/ }).click()
-  await expect(page.getByRole('alert')).toHaveText('Local demo only. Your order or request was not sent or saved.')
-  await expect(page.getByRole('heading', { name: 'Thank you for your order.' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Thank you for your order.' })).toBeVisible()
+  await expect(page.getByText('Reference: SO-LOCAL-TEST-1')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Back to storefront' })).toHaveAttribute('href', '/s/site-test/shop/milk-house')
+  expect(submittedOrder).toMatchObject({ reference: expect.stringMatching(/^PENDING-/), items_json: [{ pending: true }], total: 0, flow_id: 'product-order', flow_version: 1, cart_json: [{ product_id: 'whole-milk', pack_size_id: '1l', quantity: 1 }], customer_answers_json: { contact_name: 'Asha Demo', contact_phone: '+254700000000', delivery_method: 'Pickup' } })
+  expect(idempotencyKey).toBeTruthy()
 })
 
 test('re-publishing an unchanged storefront does not create duplicate flow versions', async ({ page }) => {
@@ -191,18 +241,19 @@ test('re-publishing an unchanged storefront does not create duplicate flow versi
   expect(records.get('Customer Flow')).toHaveLength(1)
 })
 
-test('bakery local demo does not fake a saved cake request', async ({ page }) => {
+test('bakery custom request submits the published flow answers and confirms the backend reference', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
   await openWorkspace(page)
   await page.getByRole('button', { name: 'Bakery' }).click()
   await page.getByRole('button', { name: 'Publish storefront' }).click()
   await expect(page.getByText('Storefront content published to Engine. Cloud hostname assignment is not configured yet.')).toBeVisible()
   const shopURL = await page.locator('.store-published-link a').getAttribute('href')
+  await mockPublishedStorefront(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(shopURL!)
   await expect(page.getByRole('heading', { name: 'Available today' })).toBeVisible()
   await page.screenshot({ path: 'test-results/hoja-storefront-bakery-mobile.png', fullPage: true })
-  await page.getByRole('button', { name: 'Request a cake' }).click()
+  await page.getByRole('button', { name: 'Request a custom cake', exact: true }).click()
   await page.getByLabel('Size or servings').selectOption('8–12 servings')
   await page.getByLabel('Flavour').fill('Vanilla')
   await page.getByLabel('Theme and design').fill('Garden flowers in soft green and cream')
@@ -211,8 +262,17 @@ test('bakery local demo does not fake a saved cake request', async ({ page }) =>
   await page.getByLabel('Pickup or delivery').selectOption('Pickup')
   await page.getByLabel('Your name').fill('Asha Demo')
   await page.getByLabel('Phone number').fill('+254700000000')
+  let submittedRequest: Record<string, unknown> | null = null
+  let idempotencyKey = ''
+  await page.route('**/api/v1/public/resource/Customer%20Request', async (route) => {
+    submittedRequest = route.request().postDataJSON() as Record<string, unknown>
+    idempotencyKey = route.request().headers()['idempotency-key'] || ''
+    await route.fulfill({ status: 201, json: { data: { reference: 'CR-LOCAL-TEST-1' } } })
+  })
   await page.getByRole('button', { name: 'Send request for a quote' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Local demo only. Your order or request was not sent or saved.')
-  await expect(page.getByRole('heading', { name: 'Your baker will be in touch.' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Request received.' })).toBeVisible()
+  await expect(page.getByText('Reference: CR-LOCAL-TEST-1')).toBeVisible()
+  expect(submittedRequest).toMatchObject({ flow_id: 'cake-request', flow_version: 1, request_data_json: { size: '8–12 servings', flavour: 'Vanilla', design: 'Garden flowers in soft green and cream', event_date: '2027-06-12', ready_by: '14:00', delivery_method: 'Pickup', contact_name: 'Asha Demo', contact_phone: '+254700000000' } })
+  expect(idempotencyKey).toBeTruthy()
   await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 390)
 })

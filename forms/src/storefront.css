@@ -8,3 +8,22 @@
 @media(max-width:700px){.hoja-discovery{display:grid;grid-template-columns:1fr 1fr;gap:9px}.hoja-search{grid-column:1/-1}.hoja-price-filter>div{right:auto;left:0}}
 .hoja-clear-filters{align-self:end;height:40px;border:0;background:transparent;color:var(--ws-ink-2);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}
 .hoja-product-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px;box-sizing:border-box;display:block}.hoja-product-art:has(img){background:var(--ws-surface-2)}
+
+/* Keep public storefront type and controls on Hoja Forms' compact workspace scale. */
+.hoja-page{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px}
+.hoja-wordmark{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:16px;font-weight:600;letter-spacing:-.02em}
+.hoja-page .eyebrow{font-size:10px;letter-spacing:.14em;font-weight:700}
+.hoja-hero h1{font-size:32px;line-height:1.12;letter-spacing:-.025em;font-weight:600}
+.hoja-hero>div:first-child>p:not(.eyebrow){font-size:14px;line-height:1.6}
+.hoja-section-heading h2,.hoja-checkout h2{font-size:18px;line-height:1.3;letter-spacing:-.015em;font-weight:600}
+.hoja-product h3{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.hoja-product-copy>p{font-size:12px;line-height:1.55}
+.hoja-page .primary,.hoja-page .secondary,.hoja-pack button,.hoja-clear-filters{font-family:inherit;font-size:12px;font-weight:600}
+.hoja-page input,.hoja-page select,.hoja-page textarea{font-family:inherit;font-size:13px}
+.hoja-flow-picker b{font-size:12px;font-weight:600}
+.hoja-flow-picker small,.hoja-field small{font-size:11px}
+.hoja-field{font-size:12px;font-weight:600}
+.hoja-confirm h1{font-size:25px;line-height:1.25;letter-spacing:-.02em;font-weight:600}
+.hoja-product,.hoja-form,.hoja-confirm{border-radius:8px}
+.hoja-page .primary,.hoja-page .secondary{border-radius:6px}
+@media(max-width:700px){.hoja-hero h1{font-size:29px}.hoja-section-heading h2,.hoja-checkout h2{font-size:16px}}

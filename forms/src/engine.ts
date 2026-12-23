@@ -8,6 +8,8 @@ export type ResponsePage = { data: FormResponse[]; meta: { total: number } }
 export type WorkspaceUser = { name: string; email: string; full_name?: string; roles?: string[] }
 export const RESPONSE_DOCTYPE = 'Form Response'
 
+export type LifecycleScriptDefinition = { name: string; script_type: 'doc_event'; doctype: string; event: 'before_insert'; priority: number; timeout_ms: number; script: string }
+
 export class EngineError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = 'EngineError' }
 }
@@ -17,9 +19,49 @@ function csrf(): string {
   return item ? decodeURIComponent(item.slice('undakit_csrf='.length)) : ''
 }
 
+const devStorefrontSitesKey = 'hoja-dev-storefront-sites-v1'
+let activeDevStorefrontSlug = ''
+
 export function sitePrefix(): string {
   const match = location.pathname.match(/^\/s\/([^/]+)/)
-  return match ? `/s/${match[1]}` : ''
+  if (match) return `/s/${match[1]}`
+  if (import.meta.env.DEV && activeDevStorefrontSlug) {
+    try {
+      const sites = JSON.parse(localStorage.getItem(devStorefrontSitesKey) || '{}') as Record<string, string>
+      return sites[activeDevStorefrontSlug] || ''
+    } catch { return '' }
+  }
+  return ''
+}
+
+/** Tenant path for local storefront links, including unscoped dev workspaces
+ * where Engine has already selected the tenant through its site cookie. */
+export function storefrontTenantPrefix(): string {
+  const prefix = sitePrefix()
+  if (prefix || !import.meta.env.DEV) return prefix
+  const cookie = document.cookie.split('; ').find((value) => value.startsWith('undakit_site='))
+  if (!cookie) return ''
+  const site = cookie.slice('undakit_site='.length)
+  try { return `/s/${encodeURIComponent(decodeURIComponent(site))}` } catch { return '' }
+}
+
+export function rememberDevStorefrontTenant(slug: string): void {
+  if (!import.meta.env.DEV || !slug || !sitePrefix()) return
+  try {
+    const sites = JSON.parse(localStorage.getItem(devStorefrontSitesKey) || '{}') as Record<string, string>
+    sites[slug] = sitePrefix()
+    localStorage.setItem(devStorefrontSitesKey, JSON.stringify(sites))
+  } catch { /* Local tenant shortcuts are optional; normal tenant paths remain available. */ }
+}
+
+export function useDevStorefrontTenant(slug: string): boolean {
+  if (!import.meta.env.DEV || !slug) return false
+  try {
+    const sites = JSON.parse(localStorage.getItem(devStorefrontSitesKey) || '{}') as Record<string, string>
+    if (!sites[slug]) return false
+    activeDevStorefrontSlug = slug
+    return true
+  } catch { return false }
 }
 
 let responseTypePromise: Promise<void> | null = null
@@ -70,32 +112,40 @@ export const engine = {
   async ensureResponseType(): Promise<void> {
     if (!responseTypePromise) responseTypePromise = (async () => {
     const name = RESPONSE_DOCTYPE
-    const definition = { name, module: 'Forms', title_field: 'name', fields: [{ fieldname: 'answers_json', label: 'Answers', fieldtype: 'JSON', hidden: false }], public_access: { enabled: true, fields: ['answers_json'] } }
-    try {
-      await request('/api/v1/system/doctype?activate=true', { method: 'POST', body: JSON.stringify(definition) })
-    } catch (cause) {
-      if (!(cause instanceof EngineError) || cause.status !== 409) throw cause
-      const existing = await request<{ doctype?: { name?: string; module?: string; fields?: Array<{ fieldname?: string; fieldtype?: string }>; public_access?: { enabled?: boolean; fields?: string[] } }; status?: string }>(`/api/v1/system/doctype/${encodeURIComponent(name)}`)
-      const answerField = existing.doctype?.fields?.find((field) => field.fieldname === 'answers_json')
-      const isCompatible = existing.doctype?.name === name && existing.doctype.module === 'Forms' && answerField?.fieldtype === 'JSON' && existing.doctype.public_access?.enabled === true && existing.doctype.public_access.fields?.includes('answers_json')
-      if (!isCompatible) throw new Error(`Shared DocType “${name}” already exists but is not configured for public form answers. Ask a workspace admin to review it.`)
-      if (existing.status !== 'Active') throw new Error(`Shared DocType “${name}” exists as a draft. Activate it in the workspace before saving forms.`)
-    }
+    const definition = { name, module: 'Forms', title_field: 'name', fields: [{ fieldname: 'answers_json', label: 'Answers', fieldtype: 'JSON', hidden: false }, { fieldname: 'form_name', label: 'Form', fieldtype: 'Data' }, { fieldname: 'route', label: 'Public Route', fieldtype: 'Data' }, { fieldname: 'form_version', label: 'Form Version', fieldtype: 'Int' }], public_access: { enabled: true, allow_create: true, fields: ['name'], create_fields: ['answers_json'] } }
+    await engine.ensureDocType(definition)
     })()
     try { await responseTypePromise } catch (cause) { responseTypePromise = null; throw cause }
   },
-  async ensureDocType(definition: { name: string; module: string; title_field: string; fields: Array<{ fieldname: string; fieldtype: string }>; public_access?: { enabled: boolean; fields: string[]; filters?: unknown[] } }): Promise<void> {
+  async ensureDocType(definition: { name: string; module: string; title_field: string; fields: Array<{ fieldname: string; fieldtype: string; [key: string]: unknown }>; public_access?: { enabled: boolean; fields: string[]; allow_create?: boolean; create_fields?: string[]; filters?: unknown[]; [key: string]: unknown } }): Promise<void> {
     try {
       await request(`/api/v1/system/doctype?activate=true`, { method: 'POST', body: JSON.stringify(definition) })
     } catch (cause) {
       if (!(cause instanceof EngineError) || cause.status !== 409) throw cause
-      const existing = await request<{ status?: string; doctype?: { name?: string; fields?: Array<{ fieldname?: string; fieldtype?: string }>; public_access?: { enabled?: boolean; fields?: string[] } } }>(`/api/v1/system/doctype/${encodeURIComponent(definition.name)}`)
-      const fieldsMatch = definition.fields.every((field) => existing.doctype?.fields?.some((current) => current.fieldname === field.fieldname && current.fieldtype === field.fieldtype))
-      const publicFieldsMatch = !definition.public_access || definition.public_access.fields.every((field) => existing.doctype?.public_access?.fields?.includes(field))
-      if (existing.doctype?.name !== definition.name || !fieldsMatch || !publicFieldsMatch || existing.doctype.public_access?.enabled !== definition.public_access?.enabled) {
-        throw new Error(`Your storefront setup needs an Engine update. Contact your workspace administrator.`)
+      const existing = await request<{ status?: string; doctype?: { name?: string; fields?: Array<{ fieldname?: string; fieldtype?: string; [key: string]: unknown }>; public_access?: Record<string, unknown> } }>(`/api/v1/system/doctype/${encodeURIComponent(definition.name)}`)
+      if (existing.doctype?.name !== definition.name) throw new Error('Your storefront setup could not load its Engine schema.')
+      const currentFields = existing.doctype.fields || []
+      const additions = definition.fields.filter((field) => !currentFields.some((current) => current.fieldname === field.fieldname))
+      const publicAccess = definition.public_access ? { ...(existing.doctype.public_access || {}), ...definition.public_access } : existing.doctype.public_access
+      const publicAccessNeedsUpdate = definition.public_access && Object.entries(definition.public_access).some(([key, value]) => JSON.stringify(existing.doctype?.public_access?.[key]) !== JSON.stringify(value))
+      const schemaUpdateRequired = additions.length > 0 || Boolean(publicAccessNeedsUpdate)
+      if (schemaUpdateRequired) {
+        const merged = { ...existing.doctype, ...definition, fields: [...currentFields, ...additions], public_access: publicAccess }
+        await request(`/api/v1/system/doctype/${encodeURIComponent(definition.name)}?activate=true`, { method: 'PUT', body: JSON.stringify(merged) })
       }
-      if (existing.status !== 'Active') throw new Error(`Your storefront setup is not active in Engine. Contact your workspace administrator.`)
+      if (existing.status !== 'Active' && !schemaUpdateRequired) throw new Error(`Your storefront setup is not active in Engine. Contact your workspace administrator.`)
+    }
+  },
+  async ensureLifecycleScript(definition: LifecycleScriptDefinition): Promise<void> {
+    const scripts = await request<Array<LifecycleScriptDefinition & { is_active?: boolean }>>('/api/v1/system/script')
+    const existing = scripts.find((item) => item.name === definition.name)
+    if (!existing) {
+      await request(`/api/v1/system/script`, { method: 'POST', body: JSON.stringify(definition) })
+    } else if (existing.script !== definition.script || existing.doctype !== definition.doctype || existing.event !== definition.event) {
+      await request(`/api/v1/system/script/${encodeURIComponent(definition.name)}`, { method: 'PUT', body: JSON.stringify(definition) })
+    }
+    if (!existing?.is_active) {
+      await request(`/api/v1/system/script/${encodeURIComponent(definition.name)}`, { method: 'PUT', body: JSON.stringify({ is_active: true }) })
     }
   },
   async saveForm(form: FormSummary, activeView?: FormDefinition, acceptingResponses = true): Promise<{ version_id: string }> {
@@ -122,7 +172,7 @@ export const engine = {
   },
   async activate(versionId: string): Promise<void> { await request(`/api/v1/system/config/versions/${encodeURIComponent(versionId)}/activate`, { method: 'POST', body: '{}' }) },
   async publicView(route: string): Promise<{ view: FormDefinition; public_path_prefix?: string }> { return request(`/api/v1/v?route=${encodeURIComponent(route)}`) },
-  async submit(route: string, answers: Record<string, unknown>, eventId: string, companyWebsite = '', urlContext: Record<string, string> = {}): Promise<unknown> { return request(`/api/v1/v?route=${encodeURIComponent(route)}`, { method: 'POST', headers: { 'Idempotency-Key': eventId }, body: JSON.stringify({ answers_json: { __hoja: { answers, url_context: urlContext } }, company_website: companyWebsite }) }) },
+  async submit(route: string, answers: Record<string, unknown>, eventId: string, companyWebsite = '', urlContext: Record<string, string> = {}): Promise<unknown> { return request(`/api/v1/v?route=${encodeURIComponent(route)}`, { method: 'POST', headers: { 'Idempotency-Key': eventId }, body: JSON.stringify({ answers_json: { __public_form: { answers, url_context: urlContext } }, company_website: companyWebsite }) }) },
   async responses(route: string, limit = 100, offset = 0): Promise<ResponsePage> {
     const payload = await requestEnvelope<FormResponse[]>(`/api/v1/system/forms/responses?route=${encodeURIComponent(route)}&limit=${limit}&offset=${offset}`)
     return { data: payload.data || [], meta: { total: payload.meta?.total ?? payload.data?.length ?? 0 } }

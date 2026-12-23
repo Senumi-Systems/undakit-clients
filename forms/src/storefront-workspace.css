@@ -161,7 +161,8 @@
 .store-flow-fields-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 17px 0 8px; }
 .store-flow-fields-heading h3 { margin: 0; font-size: 12px; }
 .store-flow-fields-heading .text-button { font-size: 11px; }
-.store-field-editor { display: flex; align-items: flex-start; gap: 13px; margin: 9px 0; padding: 12px; background: var(--ws-paper); border: 1px solid var(--ws-line); border-radius: 7px; }
+.store-field-editor { display: flex; align-items: flex-start; gap: 13px; margin: 0; padding: 12px 4px; background: transparent; border: 0; border-bottom: 1px solid var(--ws-line); border-radius: 0; }
+.store-flow-editor .store-field-editor:last-child { border-bottom: 0; }
 .store-field-editor .q-edit-body { min-width: 0; }
 .store-field-editor .question-label { width: 100%; }
 .store-field-editor .q-controls { flex-wrap: wrap; gap: 10px; }

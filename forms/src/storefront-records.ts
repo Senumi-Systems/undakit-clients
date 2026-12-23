@@ -1,0 +1,297 @@
+import { engine, type LifecycleScriptDefinition } from './engine'
+
+export type StorefrontRecord = { name: string; [field: string]: unknown }
+
+const settingsType = 'Storefront Settings'
+const productType = 'Storefront Product'
+const flowType = 'Customer Flow'
+
+const field = (fieldname: string, fieldtype: string, label: string, extra: Record<string, unknown> = {}) => ({ fieldname, fieldtype, label, ...extra })
+const normalizeJson = (value: unknown): unknown => {
+  if (typeof value === 'string') {
+    try { return normalizeJson(JSON.parse(value) as unknown) } catch { return value }
+  }
+  if (Array.isArray(value)) return value.map(normalizeJson)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, normalizeJson(item)]))
+  return value
+}
+const jsonArray = (value: unknown): unknown[] => {
+  if (Array.isArray(value)) return value
+  if (typeof value !== 'string') return []
+  try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed : [] } catch { return [] }
+}
+const sameFlowDefinition = (record: StorefrontRecord, flow: { type: string; title: string; description: string; confirmation: string; fields: unknown[] }, confirmation: string) =>
+  record.flow_type === flow.type && record.title === flow.title && record.description === flow.description && record.confirmation === confirmation &&
+  JSON.stringify(normalizeJson(record.fields_json)) === JSON.stringify(normalizeJson(flow.fields))
+
+const storefrontDocTypes = [
+  {
+    name: settingsType, module: 'Small Business', title_field: 'business_name', sort_field: 'modified', sort_order: 'DESC',
+    public_access: { enabled: true, list: true, read: true, fields: ['business_name', 'business_kind', 'logo', 'brand_color', 'hero_eyebrow', 'hero_title', 'hero_description', 'hero_action', 'catalogue_eyebrow', 'catalogue_title', 'bag_title', 'checkout_title', 'contact_phone', 'contact_email', 'public_policies'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'modified', sort_order: 'DESC', max_limit: 1, cache_max_age: 60 },
+    fields: [field('business_name', 'Data', 'Business Name', { reqd: true, in_list_view: true }), field('storefront_slug', 'Data', 'Storefront Slug', { reqd: true, unique: true }), field('business_kind', 'Select', 'Business Type', { options: 'dairy\nbakery\ngeneral', reqd: true, default: 'general' }), field('logo', 'Attach Image', 'Storefront Logo'), field('brand_color', 'Data', 'Brand Colour'), field('hero_eyebrow', 'Data', 'Storefront Header Eyebrow'), field('hero_title', 'Data', 'Storefront Header Title'), field('hero_description', 'Text', 'Storefront Header Description'), field('hero_action', 'Data', 'Storefront Header Action'), field('catalogue_eyebrow', 'Data', 'Catalogue Eyebrow'), field('catalogue_title', 'Data', 'Catalogue Title'), field('bag_title', 'Data', 'Bag Title'), field('checkout_title', 'Data', 'Checkout Title'), field('contact_phone', 'Data', 'Public Contact Phone'), field('contact_email', 'Data', 'Public Contact Email'), field('public_policies', 'Text', 'Public Policies'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
+  },
+  {
+    name: productType, module: 'Small Business', title_field: 'product_name', sort_field: 'sort_order', sort_order: 'ASC',
+    public_access: { enabled: true, list: true, read: true, fields: ['product_id', 'product_name', 'description', 'category', 'image', 'pack_sizes_json', 'available', 'sort_order'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'sort_order', sort_order: 'ASC', max_limit: 100, cache_max_age: 60 },
+    fields: [field('product_id', 'Data', 'Stable Product ID', { reqd: true, unique: true }), field('product_name', 'Data', 'Product Name', { reqd: true, in_list_view: true, search_index: true }), field('description', 'Text', 'Product Description'), field('category', 'Data', 'Category'), field('image', 'Attach Image', 'Product Image'), field('pack_sizes_json', 'JSON', 'Pack Sizes'), field('available', 'Check', 'Available', { default: '1' }), field('sort_order', 'Int', 'Sort Order', { default: '100' }), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\narchived', default: 'draft' })],
+  },
+  {
+    name: flowType, module: 'Small Business', title_field: 'title', sort_field: 'modified', sort_order: 'DESC',
+    public_access: { enabled: true, list: true, read: true, fields: ['flow_id', 'flow_version', 'flow_type', 'title', 'description', 'fields_json', 'confirmation'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'modified', sort_order: 'DESC', max_limit: 100, cache_max_age: 60 },
+    fields: [field('flow_id', 'Data', 'Stable Flow ID', { reqd: true }), field('flow_version', 'Int', 'Flow Version', { reqd: true, default: '1' }), field('flow_type', 'Select', 'Flow Type', { options: 'product_order\ncustom_request\nbooking\nregistration\nservice_request', reqd: true }), field('title', 'Data', 'Customer Flow Title', { reqd: true, in_list_view: true }), field('description', 'Text', 'Customer Flow Description'), field('fields_json', 'JSON', 'Published Field Definitions', { reqd: true }), field('confirmation', 'Text', 'Customer Confirmation Content'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
+  },
+  {
+    name: 'Sales Order', module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
+    public_access: { enabled: true, allow_create: true, fields: ['reference'], create_fields: ['reference', 'flow_id', 'flow_version', 'cart_json', 'customer_answers_json', 'items_json', 'total'] },
+    fields: [field('reference', 'Data', 'Order Reference', { reqd: true, unique: true, in_list_view: true }), field('source_record', 'Data', 'Source Record'), field('flow_id', 'Data', 'Customer Flow'), field('flow_version', 'Int', 'Flow Version'), field('cart_json', 'JSON', 'Submitted Cart'), field('customer_answers_json', 'JSON', 'Customer Details'), field('items_json', 'JSON', 'Purchased Items', { reqd: true }), field('total', 'Currency', 'Total', { reqd: true, in_list_view: true }), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name', { in_list_view: true }), field('contact_phone', 'Data', 'Contact Phone'), field('fulfilment_method', 'Select', 'Fulfilment Method', { options: 'Pickup\nDelivery', in_list_view: true }), field('fulfilment_address', 'Text', 'Delivery Address'), field('payment_status', 'Select', 'Payment Status', { options: 'Pending\nSucceeded\nFailed\nRefunded', default: 'Pending', in_list_view: true }), field('assignee', 'Data', 'Assignee'), field('evidence', 'Text', 'Evidence'), field('status', 'Data', 'Status', { default: 'Draft', in_list_view: true })],
+  },
+  {
+    name: 'Customer Request', module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
+    public_access: { enabled: true, allow_create: true, fields: ['reference'], create_fields: ['reference', 'flow_id', 'flow_version', 'request_data_json'] },
+    fields: [field('reference', 'Data', 'Request Reference', { reqd: true, unique: true, in_list_view: true }), field('source_record', 'Data', 'Source Record'), field('flow_id', 'Data', 'Customer Flow', { reqd: true, in_list_view: true }), field('flow_version', 'Int', 'Flow Version', { reqd: true }), field('request_data_json', 'JSON', 'Customer Request Details', { reqd: true }), field('customer_name', 'Data', 'Customer Name', { in_list_view: true }), field('customer_phone', 'Data', 'Customer Phone'), field('fulfilment_method', 'Data', 'Pickup or Delivery'), field('fulfilment_address', 'Text', 'Delivery Address'), field('status', 'Select', 'Request Status', { options: 'Awaiting Review\nClarification Requested\nQuoted\nAccepted\nDeclined\nCompleted', default: 'Awaiting Review', in_list_view: true })],
+  },
+]
+
+export async function ensureStorefrontDocTypes(): Promise<void> {
+  for (const definition of storefrontDocTypes) {
+    try {
+      await engine.ensureDocType(definition)
+    } catch (error) {
+      if (error instanceof Error) throw error
+      throw new Error(`Could not set up the storefront workspace. Please try again.`)
+    }
+  }
+  await engine.ensureLifecycleScript({ name: 'storefront_sales_order_before_insert_v1', script_type: 'doc_event', doctype: 'Sales Order', event: 'before_insert', priority: 10, timeout_ms: 5000, script: salesOrderBeforeInsert })
+  await engine.ensureLifecycleScript({ name: 'storefront_customer_request_before_insert_v1', script_type: 'doc_event', doctype: 'Customer Request', event: 'before_insert', priority: 10, timeout_ms: 5000, script: customerRequestBeforeInsert })
+}
+
+const salesOrderBeforeInsert = `
+var doc = __undakit_event__.doc;
+var flows = undakit.getList("Customer Flow", { filters: { flow_id: doc.flow_id, status: "published" }, orderBy: "name asc", limit: 100 });
+var flow = flows.find(function (item) { return Number(item.flow_version) === Number(doc.flow_version) && item.flow_type === "product_order"; });
+if (!flow) throw new Error("This product order flow is no longer available.");
+var fields = typeof flow.fields_json === "string" ? JSON.parse(flow.fields_json) : flow.fields_json;
+var answers = doc.customer_answers_json || {};
+if (typeof answers === "string") answers = JSON.parse(answers);
+if (!answers || typeof answers !== "object" || Array.isArray(answers)) throw new Error("Customer details are invalid.");
+var declared = {};
+for (var f = 0; f < fields.length; f++) declared[fields[f].id] = fields[f];
+for (var key in answers) if (!declared[key]) throw new Error("An undeclared customer answer was submitted.");
+for (var i = 0; i < fields.length; i++) {
+  var field = fields[i]; var value = answers[field.id];
+  var visible = !field.visible_when || String(answers[field.visible_when.field_id] || "") === String(field.visible_when.equals);
+  if (!visible) { delete answers[field.id]; continue; }
+  if (field.required && (value === undefined || value === null || String(value).trim() === "")) throw new Error("Complete all required customer details.");
+  if (value === undefined || value === null || value === "") continue;
+  if (typeof value !== "string" || value.length > 4000) throw new Error("A customer answer is too long or invalid.");
+  if (field.type === "select" && !field.options.includes(value)) throw new Error("Choose an available answer.");
+  if (field.type === "date" && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || Number.isNaN(Date.parse(value)))) throw new Error("Enter a valid date.");
+  if (field.type === "time" && !/^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$/.test(value)) throw new Error("Enter a valid time.");
+  if (field.type === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error("Enter a valid email address.");
+}
+var method = String(answers.delivery_method || "");
+if (method !== "Pickup" && method !== "Delivery") throw new Error("Choose pickup or delivery.");
+if (method === "Delivery" && !String(answers.address || "").trim()) throw new Error("Enter a delivery address.");
+var cart = doc.cart_json;
+if (typeof cart === "string") cart = JSON.parse(cart);
+if (!Array.isArray(cart) || cart.length < 1 || cart.length > 50) throw new Error("Your bag is empty or invalid.");
+var products = undakit.getList("Storefront Product", { filters: { status: "published" }, orderBy: "name asc", limit: 100 });
+var snapshot = []; var total = 0;
+for (var lineIndex = 0; lineIndex < cart.length; lineIndex++) {
+  var line = cart[lineIndex]; var quantity = Number(line.quantity);
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new Error("Product quantity is invalid.");
+  var product = products.find(function (item) { return item.product_id === line.product_id; });
+  if (!product || !(product.available === true || Number(product.available) === 1)) throw new Error("A selected product is unavailable.");
+  var packs = typeof product.pack_sizes_json === "string" ? JSON.parse(product.pack_sizes_json) : product.pack_sizes_json;
+  var pack = Array.isArray(packs) ? packs.find(function (item) { return item.id === line.pack_size_id && item.available === true; }) : null;
+  var price = pack ? Number(pack.price) : NaN;
+  if (!pack || !Number.isFinite(price) || price < 0) throw new Error("A selected pack size is unavailable.");
+  var lineTotal = Math.round(price * quantity * 100) / 100;
+  snapshot.push({ product_id: product.product_id, name: product.product_name, pack_size_id: pack.id, pack_label: pack.label, quantity: quantity, unit_price: price, line_total: lineTotal });
+  total = Math.round((total + lineTotal) * 100) / 100;
+}
+  doc.items_json = JSON.stringify(snapshot); doc.customer_answers_json = JSON.stringify(answers); doc.total = total; doc.currency = "KES";
+doc.contact_name = String(answers.contact_name || "").trim(); doc.contact_phone = String(answers.contact_phone || "").trim();
+doc.fulfilment_method = method; doc.fulfilment_address = method === "Delivery" ? String(answers.address || "").trim() : "";
+doc.payment_status = "Pending"; doc.status = "Submitted"; doc.reference = "ORD-" + doc.name;
+return { doc: doc };
+`
+
+const customerRequestBeforeInsert = `
+var doc = __undakit_event__.doc;
+var flows = undakit.getList("Customer Flow", { filters: { flow_id: doc.flow_id, status: "published" }, orderBy: "name asc", limit: 100 });
+var flow = flows.find(function (item) { return Number(item.flow_version) === Number(doc.flow_version) && item.flow_type === "custom_request"; });
+if (!flow) throw new Error("This request flow is no longer available.");
+var fields = typeof flow.fields_json === "string" ? JSON.parse(flow.fields_json) : flow.fields_json;
+var answers = doc.request_data_json;
+if (typeof answers === "string") answers = JSON.parse(answers);
+if (!answers || typeof answers !== "object" || Array.isArray(answers)) throw new Error("Request details are invalid.");
+var declared = {};
+for (var f = 0; f < fields.length; f++) declared[fields[f].id] = fields[f];
+for (var key in answers) if (!declared[key]) throw new Error("An undeclared request answer was submitted.");
+for (var i = 0; i < fields.length; i++) {
+  var field = fields[i]; var value = answers[field.id];
+  var visible = !field.visible_when || String(answers[field.visible_when.field_id] || "") === String(field.visible_when.equals);
+  if (!visible) { delete answers[field.id]; continue; }
+  if (field.required && (value === undefined || value === null || String(value).trim() === "")) throw new Error("Complete all required request details.");
+  if (value === undefined || value === null || value === "") continue;
+  if (typeof value !== "string" || value.length > 4000) throw new Error("A request answer is too long or invalid.");
+  if (field.type === "select" && !field.options.includes(value)) throw new Error("Choose an available answer.");
+  if (field.type === "date" && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || Number.isNaN(Date.parse(value)))) throw new Error("Enter a valid date.");
+  if (field.type === "time" && !/^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$/.test(value)) throw new Error("Enter a valid time.");
+  if (field.type === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error("Enter a valid email address.");
+}
+doc.request_data_json = JSON.stringify(answers); doc.customer_name = String(answers.contact_name || "").trim(); doc.customer_phone = String(answers.contact_phone || "").trim();
+doc.fulfilment_method = String(answers.delivery_method || ""); doc.fulfilment_address = doc.fulfilment_method === "Delivery" ? String(answers.address || "").trim() : "";
+if (doc.fulfilment_method === "Delivery" && !doc.fulfilment_address) throw new Error("Enter a delivery address.");
+doc.reference = "REQ-" + doc.name; doc.status = "Awaiting Review";
+return { doc: doc };
+`
+
+export async function loadStorefrontRecords() {
+  const [settings, products, flows] = await Promise.all([
+    engine.listRecords<StorefrontRecord>(settingsType, [], 10),
+    engine.listRecords<StorefrontRecord>(productType, [], 100),
+    engine.listRecords<StorefrontRecord>(flowType, [], 100),
+  ])
+  return { settings, products, flows }
+}
+
+export async function publishStorefrontRecords(payload: Record<string, unknown> & {
+  business_name: string
+  slug: string
+  business_kind: string
+  primary_color: string
+  hero: { eyebrow: string; title: string; description: string; action: string }
+  copy: { catalogue_eyebrow: string; catalogue_title: string; bag_title: string; checkout_title: string }
+  products: Array<{ id: string; name: string; description: string; image?: string; available: boolean; packs: Array<{ id: string; label: string; price: string; available: boolean }> }>
+  flows: Array<{ id: string; type: string; title: string; description: string; confirmation: string; enabled: boolean; fields: unknown[] }>
+}): Promise<void> {
+  await ensureStorefrontDocTypes()
+  const existingSettings = await engine.listRecords<StorefrontRecord>(settingsType, [], 10)
+  const current = existingSettings.find((record) => record.storefront_slug === payload.slug) || existingSettings[0]
+  const settings = {
+    business_name: payload.business_name,
+    storefront_slug: payload.slug,
+    business_kind: payload.business_kind,
+    logo: payload.logo || '',
+    brand_color: payload.primary_color,
+    hero_eyebrow: payload.hero.eyebrow,
+    hero_title: payload.hero.title,
+    hero_description: payload.hero.description,
+    hero_action: payload.hero.action,
+    catalogue_eyebrow: payload.copy.catalogue_eyebrow,
+    catalogue_title: payload.copy.catalogue_title,
+    bag_title: payload.copy.bag_title,
+    checkout_title: payload.copy.checkout_title,
+    status: 'draft',
+  }
+  const profile = current
+    ? await engine.updateRecord<StorefrontRecord>(settingsType, current.name, settings)
+    : await engine.createRecord<StorefrontRecord>(settingsType, settings, `hoja-profile-${payload.slug}`)
+
+  const currentProducts = await engine.listRecords<StorefrontRecord>(productType, [], 100)
+  const keepProductIDs = new Set(payload.products.map((product) => product.id))
+  for (const product of currentProducts) {
+    if (typeof product.product_id === 'string' && !keepProductIDs.has(product.product_id)) {
+      await engine.updateRecord(productType, product.name, { status: 'archived' })
+    }
+  }
+  for (const [index, product] of payload.products.entries()) {
+    const record = currentProducts.find((item) => item.product_id === product.id)
+    const fields = {
+      product_id: product.id,
+      product_name: product.name,
+      description: product.description,
+      image: product.image || '',
+      pack_sizes_json: product.packs,
+      available: product.available ? 1 : 0,
+      sort_order: (index + 1) * 10,
+      status: 'published',
+    }
+    if (record) await engine.updateRecord(productType, record.name, fields)
+    else await engine.createRecord(productType, fields, `hoja-product-${payload.slug}-${product.id}`)
+  }
+
+  const currentFlows = await engine.listRecords<StorefrontRecord>(flowType, [], 100)
+  const publishableFlows = payload.flows.filter((flow) => flow.enabled)
+  const enabledFlowIDs = new Set(publishableFlows.map((flow) => flow.id))
+  for (const old of currentFlows.filter((item) => item.status === 'published' && !enabledFlowIDs.has(String(item.flow_id || '')))) {
+    await engine.updateRecord(flowType, old.name, { status: 'archived' })
+  }
+  for (const flow of publishableFlows) {
+    const versions = currentFlows.filter((item) => item.flow_id === flow.id)
+    const confirmation = flow.confirmation || (flow.type === 'custom_request' ? 'Your request has been sent for review.' : 'Your order has been received.')
+    const latest = [...versions].sort((left, right) => (Number(right.flow_version) || 0) - (Number(left.flow_version) || 0))[0]
+    if (latest?.status === 'published' && flow.fields.length > 0 && sameFlowDefinition(latest, flow, confirmation)) {
+      for (const duplicate of versions.filter((item) => item.status === 'published' && item.name !== latest.name)) {
+        await engine.updateRecord(flowType, duplicate.name, { status: 'archived' })
+      }
+      continue
+    }
+    const version = Math.max(0, ...versions.map((item) => Number(item.flow_version) || 0)) + 1
+    const fields = {
+      flow_id: flow.id,
+      flow_version: version,
+      flow_type: flow.type,
+      title: flow.title,
+      description: flow.description,
+      fields_json: flow.fields,
+      confirmation,
+      status: 'published',
+    }
+    const created = await engine.createRecord<StorefrontRecord>(flowType, fields, `hoja-flow-${payload.slug}-${flow.id}-${version}`)
+    for (const old of versions.filter((item) => item.status === 'published')) {
+      await engine.updateRecord(flowType, old.name, { status: 'archived' })
+    }
+    if (!created.name) throw new Error(`Engine did not return a record name for flow “${flow.title}”.`)
+  }
+  await engine.updateRecord(settingsType, profile.name, { ...settings, status: 'published' })
+}
+
+export type PublicStorefrontRecord = {
+  name: string
+  business_name?: string
+  business_kind?: 'dairy'|'bakery'|'general'
+  brand_color?: string
+  hero_eyebrow?: string
+  hero_title?: string
+  hero_description?: string
+  hero_action?: string
+  catalogue_eyebrow?: string
+  catalogue_title?: string
+  bag_title?: string
+  checkout_title?: string
+  logo?: string
+  logo_url?: string
+  storefront_slug?: string
+  product_id?: string
+  product_name?: string
+  description?: string
+  category?: string
+  image?: string
+  image_url?: string
+  pack_sizes_json?: Array<{ id: string; label: string; price: string|number; available: boolean }>
+  available?: boolean|number
+  flow_id?: string
+  flow_version?: number
+  flow_type?: 'product_order'|'custom_request'
+  title?: string
+  fields_json?: Array<Record<string, unknown>>
+  confirmation?: string
+}
+
+export async function readPublishedStorefront(): Promise<{ settings: PublicStorefrontRecord; products: PublicStorefrontRecord[]; flows: PublicStorefrontRecord[] }> {
+  const [settings, products, flows] = await Promise.all([
+    engine.publicRecords<PublicStorefrontRecord>(settingsType, 1),
+    engine.publicRecords<PublicStorefrontRecord>(productType, 100),
+    engine.publicRecords<PublicStorefrontRecord>(flowType, 100),
+  ])
+  const profile = settings[0]
+  if (!profile?.business_name) throw new Error('This storefront has not been published.')
+  return {
+    settings: profile,
+    products: products.map((record) => ({ ...record, pack_sizes_json: jsonArray(record.pack_sizes_json) as PublicStorefrontRecord['pack_sizes_json'] })),
+    flows: flows.map((record) => ({ ...record, fields_json: jsonArray(record.fields_json) as PublicStorefrontRecord['fields_json'] })),
+  }
+}

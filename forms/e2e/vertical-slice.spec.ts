@@ -91,7 +91,7 @@ test('public forms collect allowlisted URL context and only prefill enabled fiel
   await expect(page.getByRole('textbox', { name: 'Email' })).toHaveValue('')
   await page.getByRole('button', { name: /Send response/ }).click()
   await expect.poll(() => submitted).not.toBeNull()
-  expect(submitted).toEqual({ answers_json: { __hoja: { answers: { name: 'Asha', goal: 'Setup' }, url_context: { utm_source: 'newsletter', utm_campaign: 'hackathon', source: 'qr-entrance', locale: 'en-KE' } } }, company_website: '' })
+  expect(submitted).toEqual({ answers_json: { __public_form: { answers: { name: 'Asha', goal: 'Setup' }, url_context: { utm_source: 'newsletter', utm_campaign: 'hackathon', source: 'qr-entrance', locale: 'en-KE' } } }, company_website: '' })
 })
 
 test('event RSVP publishes a shareable response link', async ({ page }) => {
@@ -187,7 +187,7 @@ test('owner publishes a feedback form and an anonymous respondent submits it', a
     }
     if (path.endsWith('/api/v1/v') && request.method() === 'POST') {
       submitIdempotencyKey = request.headers()['idempotency-key'] || ''
-      const payload = (request.postDataJSON() as { answers_json: { __hoja: { answers: Record<string, unknown>; url_context: Record<string, string> } } }).answers_json.__hoja
+      const payload = (request.postDataJSON() as { answers_json: { __public_form: { answers: Record<string, unknown>; url_context: Record<string, string> } } }).answers_json.__public_form
       savedAnswers = payload.answers
       savedContext = payload.url_context
       return json({ name: 'FDB-0001', answers_json: savedAnswers })

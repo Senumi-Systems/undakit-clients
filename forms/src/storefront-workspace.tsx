@@ -1,0 +1,201 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowUpRight, Check, ClipboardList, Copy, ImagePlus, Package, Plus, Store, Trash2 } from 'lucide-react'
+import HojaStorefront, { type StorefrontPreview } from './storefront'
+import { storefrontImageUrl, uploadStorefrontImage } from './storefront-files'
+import { ensureStorefrontDocTypes, loadStorefrontRecords, publishStorefrontRecords } from './storefront-records'
+import { rememberDevStorefrontTenant, sitePrefix, storefrontTenantPrefix } from './engine'
+import './storefront-workspace.css'
+
+type Pack = { id: string; label: string; price: string; available: boolean }
+type Product = { id: string; name: string; description: string; image?: string; available: boolean; packs: Pack[] }
+type FieldType = 'text'|'textarea'|'date'|'time'|'select'
+type Field = { id: string; label: string; type: FieldType; required: boolean; options?: string[]; visible_when?: { field_id: string; equals: string } }
+type Flow = { id: string; type: 'product_order'|'custom_request'; title: string; description: string; confirmation: string; fields: Field[]; enabled: boolean }
+type HeroCopy = { eyebrow: string; title: string; description: string; action: string }
+type StoreCopy = { catalogue_eyebrow: string; catalogue_title: string; bag_title: string; checkout_title: string }
+type Settings = { version: 1; business_name: string; slug: string; business_kind: 'dairy'|'bakery'|'general'; primary_color: string; logo?: string; hero: HeroCopy; copy: StoreCopy; products: Product[]; flows: Flow[]; published: boolean }
+
+const heroDefaults = (kind: Settings['business_kind']): HeroCopy => kind === 'bakery'
+  ? { eyebrow: 'BAKED FRESH DAILY', title: 'Fresh bakes.\nCustom cakes.', description: 'Shop today’s bakes or request a custom cake quote for your event.', action: 'Shop bakery' }
+  : kind === 'general'
+    ? { eyebrow: 'FROM OUR BUSINESS', title: 'Made for\nyour next order.', description: 'Explore what we offer and choose the option that works for you.', action: 'Browse products' }
+    : { eyebrow: 'DAIRY FROM OUR FARM', title: 'Milk and dairy,\nready when you are.', description: 'Order milk, yoghurt and butter. Choose pickup or delivery at checkout.', action: 'Shop dairy' }
+const copyDefaults = (kind: Settings['business_kind']): StoreCopy => kind === 'bakery'
+  ? { catalogue_eyebrow: 'FROM THE BAKERY', catalogue_title: 'Available today', bag_title: 'YOUR BAG', checkout_title: 'Order details' }
+  : kind === 'general'
+    ? { catalogue_eyebrow: 'OUR PRODUCTS', catalogue_title: 'Products', bag_title: 'YOUR BAG', checkout_title: 'Order details' }
+    : { catalogue_eyebrow: 'FROM THE FARM', catalogue_title: 'Milk and dairy', bag_title: 'YOUR BAG', checkout_title: 'Order details' }
+
+const key = 'hoja-storefront-settings-v1'
+const starter = (kind: Settings['business_kind']): Settings => ({
+  version: 1, business_name: kind === 'dairy' ? 'Milk House' : 'Sweet Crumb', slug: kind === 'dairy' ? 'milk-house' : 'sweet-crumb', business_kind: kind, primary_color: '#0F0F12', hero: heroDefaults(kind), copy: copyDefaults(kind), published: false,
+  products: kind === 'dairy' ? [
+    { id: 'whole-milk', name: 'Fresh whole milk', description: 'Collected and bottled fresh each morning.', available: true, packs: [{ id: '1l', label: '1 litre bottle', price: '120', available: true }, { id: '500ml', label: '500 ml bottle', price: '70', available: true }] },
+    { id: 'yoghurt', name: 'Creamy yoghurt', description: 'Slow cultured, smooth and naturally rich.', available: true, packs: [{ id: '500g', label: '500 g jar', price: '180', available: true }] },
+  ] : [
+    { id: 'cupcakes', name: 'Celebration cupcakes', description: 'Finished with seasonal buttercream.', available: true, packs: [{ id: '6-pack', label: 'Box of 6', price: '900', available: true }] },
+    { id: 'sourdough', name: 'Country sourdough', description: 'Naturally leavened and baked fresh each morning.', available: true, packs: [{ id: 'loaf', label: 'One loaf', price: '650', available: true }] },
+  ],
+  flows: [
+    { id: 'product-order', type: 'product_order', title: kind === 'dairy' ? 'Order dairy' : 'Order from the bakery', description: 'Choose products and tell us when and where you would like them.', confirmation: 'Your order has been received.', enabled: true, fields: [{ id: 'contact_name', label: 'Your name', type: 'text', required: true }, { id: 'contact_phone', label: 'Phone number', type: 'text', required: true }, { id: 'delivery_method', label: 'Pickup or delivery', type: 'select', required: true, options: ['Pickup', 'Delivery'] }, { id: 'address', label: 'Delivery address', type: 'text', required: true, visible_when: { field_id: 'delivery_method', equals: 'Delivery' } }] },
+    ...(kind === 'bakery' ? [{ id: 'cake-request', type: 'custom_request' as const, title: 'Request a custom cake', description: 'Share the event details. The bakery will review your request and prepare a quote.', confirmation: 'Your request has been sent for review.', enabled: true, fields: [{ id: 'size', label: 'Size or servings', type: 'select' as const, required: true, options: ['8–12 servings', '15–20 servings', '25+ servings'] }, { id: 'flavour', label: 'Flavour', type: 'text' as const, required: true }, { id: 'filling', label: 'Filling', type: 'text' as const, required: false }, { id: 'design', label: 'Theme and design', type: 'textarea' as const, required: true }, { id: 'event_date', label: 'Event date', type: 'date' as const, required: true }, { id: 'ready_by', label: 'Ready by', type: 'time' as const, required: true }, { id: 'contact_name', label: 'Your name', type: 'text' as const, required: true }, { id: 'contact_phone', label: 'Phone number', type: 'text' as const, required: true }, { id: 'delivery_method', label: 'Pickup or delivery', type: 'select' as const, required: true, options: ['Pickup', 'Delivery'] }, { id: 'address', label: 'Delivery address', type: 'text' as const, required: true, visible_when: { field_id: 'delivery_method', equals: 'Delivery' } }] }] : []),
+  ],
+})
+const safeSlug = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 63)
+const jsonArray = <T,>(value: unknown): T[] => {
+  if (Array.isArray(value)) return value as T[]
+  if (typeof value !== 'string') return []
+  try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed as T[] : [] } catch { return [] }
+}
+
+export default function StorefrontWorkspace() {
+  const [settings, setSettings] = useState<Settings>(() => starter('dairy'))
+  const [kind, setKind] = useState<Settings['business_kind']>('dairy')
+  const [section, setSection] = useState<'business'|'products'|'flows'|'preview'>('business')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [uploadingProduct, setUploadingProduct] = useState('')
+  const [productImageError, setProductImageError] = useState<Record<string, string>>({})
+  const [logoUploading, setLogoUploading] = useState(false)
+  const [logoError, setLogoError] = useState('')
+  const [setupBusy, setSetupBusy] = useState(false)
+  const [setupComplete, setSetupComplete] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    let active = true
+    loadStorefrontRecords().then(async ({ settings: profiles, products, flows }) => {
+      if (!active) return
+      // Keep existing storefront tenants current when a new customer flow type
+      // adds its own Engine-managed record contract.
+      await ensureStorefrontDocTypes()
+      setSetupComplete(true)
+      if (!profiles.length) return
+      const profile = profiles.find((item) => item.status === 'published') || profiles[0]
+      const businessKind = profile.business_kind === 'bakery' || profile.business_kind === 'general' ? profile.business_kind : 'dairy'
+      const loaded: Settings = {
+        version: 1,
+        business_name: String(profile.business_name || ''),
+        slug: String(profile.storefront_slug || ''),
+        business_kind: businessKind,
+        primary_color: String(profile.brand_color || '#0F0F12'),
+        logo: typeof profile.logo === 'string' ? profile.logo : undefined,
+        hero: { ...heroDefaults(businessKind), eyebrow: String(profile.hero_eyebrow || ''), title: String(profile.hero_title || ''), description: String(profile.hero_description || ''), action: String(profile.hero_action || '') },
+        copy: { ...copyDefaults(businessKind), catalogue_eyebrow: String(profile.catalogue_eyebrow || copyDefaults(businessKind).catalogue_eyebrow), catalogue_title: String(profile.catalogue_title || copyDefaults(businessKind).catalogue_title), bag_title: String(profile.bag_title || 'YOUR BAG'), checkout_title: String(profile.checkout_title || 'Order details') },
+        products: products.filter((item) => item.status !== 'archived').map((item) => ({ id: String(item.product_id || item.name), name: String(item.product_name || ''), description: String(item.description || ''), image: typeof item.image === 'string' ? item.image : undefined, available: Boolean(item.available), packs: jsonArray<{ id?: string; label?: string; price?: string|number; available?: boolean }>(item.pack_sizes_json).map((pack) => ({ id: String(pack.id || ''), label: String(pack.label || ''), price: String(pack.price || '0'), available: Boolean(pack.available) })) })),
+        flows: flows.filter((item) => item.status !== 'archived').map((item) => ({ id: String(item.flow_id || item.name), type: item.flow_type === 'custom_request' ? 'custom_request' : 'product_order', title: String(item.title || ''), description: String(item.description || ''), confirmation: String(item.confirmation || ''), enabled: item.status === 'published', fields: jsonArray<Field>(item.fields_json) })),
+        published: profile.status === 'published',
+      }
+      if (import.meta.env.DEV) rememberDevStorefrontTenant(loaded.slug)
+      setSettings(loaded); setKind(businessKind)
+    }).catch(() => {
+      if (!active) return
+      setSetupComplete(false)
+      if (!import.meta.env.DEV) return
+      try {
+        const saved = localStorage.getItem(key)
+        if (saved) { const value = JSON.parse(saved) as Settings; value.hero = { ...heroDefaults(value.business_kind || 'dairy'), ...value.hero }; value.copy = { ...copyDefaults(value.business_kind || 'dairy'), ...value.copy }; setSettings(value); setKind(value.business_kind) }
+      } catch { setMessage('Saved local storefront settings could not be read.') }
+    })
+    return () => { active = false }
+  }, [])
+
+  const set = <K extends keyof Settings>(field: K, value: Settings[K]) => setSettings((old) => ({ ...old, [field]: value, published: false }))
+  const url = useMemo(() => `${location.origin}${storefrontTenantPrefix()}/shop/${settings.slug}`, [settings.slug])
+  const displayedURL = import.meta.env.DEV ? url : ''
+  const previewStore = useMemo<StorefrontPreview>(() => ({ business_name: settings.business_name || 'Your business', business_kind: settings.business_kind, primary_color: settings.primary_color, logo: settings.logo, hero: settings.hero, copy: settings.copy, products: settings.products.filter((product) => product.available).map((product) => ({ id: product.id, name: product.name || 'Untitled product', description: product.description, image: product.image, packs: product.packs.map((pack) => ({ ...pack, price: Number(pack.price) || 0 })) })), flows: settings.flows.filter((flow) => flow.enabled).map((flow) => ({ ...flow, version: 1 })) }), [settings])
+  const createFlow = (type: Flow['type']) => {
+    const flow: Flow = type === 'product_order'
+      ? { id: `flow-${Date.now()}`, type, title: 'Product order', description: 'Choose your products and tell us how to get them to you.', confirmation: 'Your order has been received.', enabled: true, fields: [{ id: 'contact_name', label: 'Your name', type: 'text', required: true }, { id: 'contact_phone', label: 'Phone number', type: 'text', required: true }, { id: 'delivery_method', label: 'Pickup or delivery', type: 'select', required: true, options: ['Pickup', 'Delivery'] }, { id: 'address', label: 'Delivery address', type: 'text', required: true, visible_when: { field_id: 'delivery_method', equals: 'Delivery' } }] }
+      : { id: `flow-${Date.now()}`, type, title: 'Customer request', description: 'Tell us what you need. We’ll review your request and get back to you.', confirmation: 'Your request has been sent for review.', enabled: true, fields: [{ id: 'details', label: 'What do you need?', type: 'textarea', required: true }, { id: 'event_date', label: 'Date needed', type: 'date', required: false }, { id: 'contact_name', label: 'Your name', type: 'text', required: true }, { id: 'contact_phone', label: 'Phone number', type: 'text', required: true }] }
+    setSettings((old) => ({ ...old, published: false, flows: [...old.flows, flow] }))
+    setSection('flows')
+  }
+
+  const updateProduct = (id: string, change: Partial<Product>) => setSettings((old) => ({ ...old, published: false, products: old.products.map((product) => product.id === id ? { ...product, ...change } : product) }))
+  const chooseProductImage = async (id: string, file?: File) => {
+    if (!file) return
+    setProductImageError((old) => ({ ...old, [id]: '' }))
+    setUploadingProduct(id)
+    try {
+      const uploaded = await uploadStorefrontImage(file)
+      updateProduct(id, { image: uploaded.path })
+    } catch (error) {
+      setProductImageError((old) => ({ ...old, [id]: error instanceof Error ? error.message : 'Image upload failed. Please retry.' }))
+    } finally { setUploadingProduct('') }
+  }
+  const chooseLogo = async (file?: File) => {
+    if (!file) return
+    setLogoError(''); setLogoUploading(true)
+    try { const uploaded = await uploadStorefrontImage(file); set('logo', uploaded.path) }
+    catch (error) { setLogoError(error instanceof Error ? error.message : 'Logo upload failed. Please retry.') }
+    finally { setLogoUploading(false) }
+  }
+  const updatePack = (productId: string, packId: string, change: Partial<Pack>) => setSettings((old) => ({ ...old, published: false, products: old.products.map((product) => product.id === productId ? { ...product, packs: product.packs.map((pack) => pack.id === packId ? { ...pack, ...change } : pack) } : product) }))
+  const updateFlow = (id: string, change: Partial<Flow>) => setSettings((old) => ({ ...old, published: false, flows: old.flows.map((flow) => flow.id === id ? { ...flow, ...change } : flow) }))
+  const setupStorefront = async () => {
+    setSetupBusy(true); setMessage('')
+    try { await ensureStorefrontDocTypes(); setSetupComplete(true); setMessage('Your storefront is ready to set up.') }
+    catch (error) { setSetupComplete(false); setMessage(error instanceof Error ? error.message : 'Storefront setup could not be completed.') }
+    finally { setSetupBusy(false) }
+  }
+  const updateField = (flowId: string, fieldId: string, change: Partial<Field>) => setSettings((old) => ({ ...old, published: false, flows: old.flows.map((flow) => flow.id === flowId ? { ...flow, fields: flow.fields.map((field) => field.id === fieldId ? { ...field, ...change } : field) } : flow) }))
+  const publish = async () => {
+    setMessage('')
+    const payload = { ...settings, slug: safeSlug(settings.slug), version: 1 as const }
+    if (!payload.business_name.trim() || !payload.slug) {
+      setMessage('Add a business name and a valid storefront address before publishing.')
+      return
+    }
+    if (!payload.flows.some((flow) => flow.enabled)) {
+      setMessage('Enable at least one customer flow before publishing.')
+      return
+    }
+    if (payload.flows.some((flow) => flow.enabled && flow.fields.length === 0)) {
+      setMessage('Add at least one customer question to every enabled flow before publishing.')
+      setSection('flows')
+      return
+    }
+    if (payload.products.some((product) => !product.name.trim() || !product.packs.length || product.packs.some((pack) => !pack.label.trim() || !Number.isFinite(Number(pack.price)) || Number(pack.price) < 0))) {
+      setMessage('Add valid names, pack sizes, and prices to each product before publishing.')
+      return
+    }
+    if (payload.flows.some((flow) => flow.enabled && flow.type === 'product_order') && !payload.products.some((product) => product.available && product.packs.some((pack) => pack.available))) {
+      setMessage('Add an available product and pack size for your product order flow.')
+      return
+    }
+    setBusy(true)
+    try {
+      await publishStorefrontRecords(payload)
+      if (import.meta.env.DEV) rememberDevStorefrontTenant(payload.slug)
+      const saved = { ...payload, published: true }
+      if (import.meta.env.DEV) localStorage.setItem(key, JSON.stringify(saved))
+      setSettings(saved)
+      setMessage('Storefront content published to Engine. Cloud hostname assignment is not configured yet.')
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Storefront could not be published.') }
+    finally { setBusy(false) }
+  }
+  const copyURL = async () => { try { await navigator.clipboard.writeText(displayedURL); setCopied(true); window.setTimeout(() => setCopied(false), 1600) } catch { setMessage('Copy was unavailable. Select and copy the storefront link.') } }
+
+  return <div className="store-workspace">
+    <section className="editor-heading"><div className="heading-row"><div><p className="eyebrow">CUSTOMER STOREFRONT</p><h1>Storefront</h1><p>Manage what customers can buy and the questions they answer.</p></div><div className="store-workspace-status"><span className={settings.published ? 'is-published' : ''}/>{settings.published ? 'Engine saved' : 'Draft'}</div></div>
+    <nav className="store-workspace-tabs" aria-label="Storefront setup">{(['business','products','flows','preview'] as const).map((item) => <button key={item} disabled={setupComplete !== true && item !== 'business'} className={section === item ? 'active' : ''} onClick={() => setSection(item)}>{item === 'business' ? 'Business and link' : item === 'products' ? `Products · ${settings.products.length}` : item === 'flows' ? `Customer flows · ${settings.flows.filter((flow) => flow.enabled).length}` : 'Preview'}</button>)}</nav></section>
+    {section === 'business' && <div className="store-workspace-panel">{setupComplete === null && <div className="store-setup-step" role="status"><span className="store-setup-step-number">1</span><div><h2>Checking your storefront setup</h2><p className="store-workspace-help">Your product and customer settings are loading.</p></div></div>}{setupComplete === false && <div className="store-setup-step"><span className="store-setup-step-number">1</span><div><h2>Set up your storefront</h2><p className="store-workspace-help">Prepare your workspace to manage products and customer flows.</p></div><button className="primary" disabled={setupBusy} onClick={() => void setupStorefront()}>{setupBusy ? 'Setting up…' : 'Set up storefront'}</button></div>}{setupComplete === true && <><h2>Business details</h2><p className="store-workspace-help">Your public name, storefront address and customer-facing introduction.</p><label>Business name<input placeholder="My Business" value={settings.business_name} onChange={(event) => set('business_name', event.target.value)}/></label><label>Storefront address<div className="store-slug-field"><input placeholder="my-business" value={settings.slug} onChange={(event) => set('slug', safeSlug(event.target.value))}/><span>.hoja.app</span></div></label><div className="store-logo-field"><span>Business logo</span>{settings.logo && <img src={storefrontImageUrl(settings.logo)} alt="Business logo preview"/>}<label className="store-image-picker"><ImagePlus size={15}/>{logoUploading ? 'Uploading logo…' : settings.logo ? 'Replace logo' : 'Add logo'}<input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Business logo" disabled={logoUploading} onChange={(event) => { void chooseLogo(event.target.files?.[0]); event.currentTarget.value = '' }}/></label><small>JPEG, PNG, WebP · up to 8 MB</small></div>{logoError && <p className="store-image-error" role="alert">{logoError}</p>}<div className="store-business-kind"><p>Starting catalogue</p>{(['dairy','bakery','general'] as const).map((item) => <button className={kind === item ? 'selected' : ''} key={item} onClick={() => { setKind(item); const defaults = item === 'general' ? { ...starter('dairy'), business_name: '', slug: '', business_kind: 'general' as const, hero: heroDefaults('general'), copy: copyDefaults('general'), products: [], flows: [] } : starter(item); setSettings((old) => ({ ...old, business_kind: item, business_name: defaults.business_name, slug: defaults.slug, hero: defaults.hero, copy: defaults.copy, products: defaults.products, flows: defaults.flows, published: false })) }}>{item === 'dairy' ? 'Dairy' : item === 'bakery' ? 'Bakery' : 'Start from scratch'}</button>)}</div><details className="store-hero-editor"><summary>Storefront introduction</summary><p className="store-workspace-help">This appears at the top of your customer storefront.</p><label>Small heading<input value={settings.hero.eyebrow} maxLength={60} onChange={(event) => setSettings((old) => ({ ...old, published: false, hero: { ...old.hero, eyebrow: event.target.value } }))}/></label><label>Main headline<textarea rows={2} value={settings.hero.title} maxLength={100} onChange={(event) => setSettings((old) => ({ ...old, published: false, hero: { ...old.hero, title: event.target.value } }))}/></label><label>Description<textarea rows={3} value={settings.hero.description} maxLength={240} onChange={(event) => setSettings((old) => ({ ...old, published: false, hero: { ...old.hero, description: event.target.value } }))}/></label><label>Button label<input value={settings.hero.action} maxLength={32} onChange={(event) => setSettings((old) => ({ ...old, published: false, hero: { ...old.hero, action: event.target.value } }))}/></label></details><details className="store-hero-editor"><summary>Shop and checkout labels</summary><p className="store-workspace-help">These labels appear beside your products and in the customer bag.</p><label>Catalogue heading<input value={settings.copy.catalogue_eyebrow} maxLength={60} onChange={(event) => setSettings((old) => ({ ...old, published: false, copy: { ...old.copy, catalogue_eyebrow: event.target.value } }))}/></label><label>Catalogue title<input value={settings.copy.catalogue_title} maxLength={80} onChange={(event) => setSettings((old) => ({ ...old, published: false, copy: { ...old.copy, catalogue_title: event.target.value } }))}/></label><label>Bag heading<input value={settings.copy.bag_title} maxLength={60} onChange={(event) => setSettings((old) => ({ ...old, published: false, copy: { ...old.copy, bag_title: event.target.value } }))}/></label><label>Checkout title<input value={settings.copy.checkout_title} maxLength={80} onChange={(event) => setSettings((old) => ({ ...old, published: false, copy: { ...old.copy, checkout_title: event.target.value } }))}/></label></details><label className="store-color">Brand colour<input type="color" value={settings.primary_color} onChange={(event) => set('primary_color', event.target.value)}/></label></>}</div>}
+    {section === 'products' && <div className="builder store-builder-layout">
+      <section className="question-list">
+        <div className="section-title"><div><h2>Products and pack sizes</h2><p>Set what customers can order and how it is sold.</p></div><button className="secondary" onClick={() => setSettings((old) => ({ ...old, published: false, products: [...old.products, { id: `product-${Date.now()}`, name: '', description: '', available: true, packs: [{ id: `pack-${Date.now()}`, label: '', price: '', available: true }] }] }))}><Plus size={15}/> Add product</button></div>
+        {settings.products.length ? settings.products.map((product, index) => <article className="question-edit store-product-editor" key={product.id}><div className="question-order"><span className="q-index">{String(index + 1).padStart(2, '0')}</span></div><div className="q-edit-body"><div className="store-product-top"><input className="question-label" aria-label="Product name" placeholder="Product name" value={product.name} onChange={(event) => updateProduct(product.id, { name: event.target.value })}/><label className="toggle store-availability"><input type="checkbox" checked={product.available} onChange={(event) => updateProduct(product.id, { available: event.target.checked })}/> Available</label><button className="store-icon-button" aria-label={`Remove ${product.name || 'product'}`} onClick={() => setSettings((old) => ({ ...old, published: false, products: old.products.filter((item) => item.id !== product.id) }))}><Trash2 size={16}/></button></div><input className="store-product-description" aria-label="Product description" placeholder="Short product description" value={product.description} onChange={(event) => updateProduct(product.id, { description: event.target.value })}/><div className="store-product-image-row">{product.image && <img src={storefrontImageUrl(product.image)} alt={`${product.name || 'Product'} preview`} /> }<label className="store-image-picker"><ImagePlus size={15}/>{uploadingProduct === product.id ? 'Uploading image…' : product.image ? 'Replace product image' : 'Add product image'}<input type="file" accept="image/jpeg,image/png,image/webp" aria-label={`Product image ${product.name || index + 1}`} disabled={uploadingProduct === product.id} onChange={(event) => { void chooseProductImage(product.id, event.target.files?.[0]); event.currentTarget.value = '' }}/></label>{product.image && <button type="button" className="store-icon-button" aria-label={`Remove image for ${product.name || 'product'}`} onClick={() => updateProduct(product.id, { image: undefined })}><Trash2 size={15}/></button>}<small>JPEG, PNG, WebP · up to 8 MB</small></div>{productImageError[product.id] && <p className="store-image-error" role="alert">{productImageError[product.id]}</p>}{product.packs.map((pack) => <div className="store-pack-editor" key={pack.id}><input aria-label="Pack size" placeholder="Pack size" value={pack.label} onChange={(event) => updatePack(product.id, pack.id, { label: event.target.value })}/><label className="store-price"><span>KSh</span><input aria-label="Price in KSh" inputMode="decimal" value={pack.price} onChange={(event) => updatePack(product.id, pack.id, { price: event.target.value })}/></label><button className="store-icon-button" aria-label={`Remove ${pack.label || 'pack size'}`} onClick={() => updateProduct(product.id, { packs: product.packs.filter((item) => item.id !== pack.id) })}><Trash2 size={15}/></button></div>)}<button className="store-add-pack" onClick={() => updateProduct(product.id, { packs: [...product.packs, { id: `pack-${Date.now()}`, label: '', price: '', available: true }] })}><Plus size={14}/> Add pack size</button></div></article>) : <div className="empty-responses store-empty-products"><Package size={22}/><h3>No products yet</h3><p>Add products and pack sizes to make your storefront ready to shop.</p><button className="secondary" onClick={() => setSettings((old) => ({ ...old, published: false, products: [...old.products, { id: `product-${Date.now()}`, name: '', description: '', available: true, packs: [{ id: `pack-${Date.now()}`, label: '', price: '', available: true }] }] }))}><Plus size={15}/> Add your first product</button></div>}
+      </section>
+      <aside className="builder-help"><div className="tip-mark"><Store size={17}/></div><h3>Keep the catalogue clear</h3><p>Use a clear name, short description, and real product photo. Engine confirms final prices and availability.</p><div className="tip-rule"/><p className="helper">Unavailable products stay visible to customers with an unavailable state.</p></aside>
+    </div>}
+    {section === 'flows' && <div className="builder store-builder-layout">
+      <section className="question-list"><div className="section-title"><div><h2>Customer flows</h2><p>Create a focused checkout or request for your customers.</p></div><div className="store-flow-create"><button className="secondary" onClick={() => createFlow('product_order')}><Plus size={15}/> Product order</button><button className="secondary" onClick={() => createFlow('custom_request')}><Plus size={15}/> Request flow</button></div></div>
+        {settings.flows.length === 0 && <div className="empty-responses store-empty-products"><ClipboardList size={22}/><h3>Start with a customer flow</h3><p>Choose a product order for buy-now checkout or a request flow for staff review.</p></div>}
+        {settings.flows.map((flow, flowIndex) => <article className="question-edit store-flow-editor" key={flow.id}><div className="question-order"><span className="q-index">{String(flowIndex + 1).padStart(2, '0')}</span></div><div className="q-edit-body"><div className="store-flow-title"><label className="store-flow-toggle" aria-label={`${flow.enabled ? 'Pause' : 'Enable'} ${flow.title || 'flow'}`}><input type="checkbox" checked={flow.enabled} onChange={(event) => updateFlow(flow.id, { enabled: event.target.checked })}/><span/></label><div><input className="question-label" aria-label="Flow title" value={flow.title} onChange={(event) => updateFlow(flow.id, { title: event.target.value })}/><small>{flow.type === 'product_order' ? 'Product order · buy now' : 'Custom request · staff review and quote'}</small></div><button className="store-icon-button" aria-label={`Remove ${flow.title || 'flow'}`} onClick={() => setSettings((old) => ({ ...old, published: false, flows: old.flows.filter((item) => item.id !== flow.id) }))}><Trash2 size={16}/></button></div><label className="store-flow-description">Customer instructions<textarea value={flow.description} onChange={(event) => updateFlow(flow.id, { description: event.target.value })}/></label><label className="store-flow-description">Confirmation shown after submission<textarea value={flow.confirmation} maxLength={240} onChange={(event) => updateFlow(flow.id, { confirmation: event.target.value })}/></label><div className="store-flow-fields-heading"><h3>Customer questions</h3><button className="text-button" onClick={() => updateFlow(flow.id, { fields: [...flow.fields, { id: `field-${Date.now()}`, label: 'New question', type: 'text', required: false }] })}><Plus size={14}/> Add question</button></div>{flow.fields.map((field, fieldIndex) => <div className="question-edit store-field-editor" key={field.id}><div className="question-order"><span className="q-index">{String(fieldIndex + 1).padStart(2, '0')}</span></div><div className="q-edit-body"><input className="question-label" aria-label="Field label" value={field.label} onChange={(event) => updateField(flow.id, field.id, { label: event.target.value })}/><div className="q-controls"><select aria-label={`Field type for ${field.label}`} value={field.type} onChange={(event) => updateField(flow.id, field.id, { type: event.target.value as FieldType })}><option value="text">Short text</option><option value="textarea">Long text</option><option value="date">Date</option><option value="time">Time</option><option value="select">Choice</option></select><label className="toggle"><input type="checkbox" checked={field.required} onChange={(event) => updateField(flow.id, field.id, { required: event.target.checked })}/> Required</label>{field.id === 'address' && <label className="store-condition">Show when<select aria-label={`Show ${field.label} when`} value={field.visible_when?.equals || ''} onChange={(event) => updateField(flow.id, field.id, { visible_when: event.target.value ? { field_id: 'delivery_method', equals: event.target.value } : undefined })}><option value="">Always shown</option><option value="Delivery">Delivery selected</option><option value="Pickup">Pickup selected</option></select></label>}{field.id !== 'contact_name' && field.id !== 'contact_phone' && <button className="store-icon-button" disabled={flow.fields.length <= 1} aria-label={`Remove ${field.label}`} onClick={() => updateFlow(flow.id, { fields: flow.fields.filter((item) => item.id !== field.id) })}><Trash2 size={14}/></button>}</div></div></div>)}</div></article>)}
+      </section>
+      <aside className="builder-help"><div className="tip-mark"><ClipboardList size={17}/></div><h3>One clear action</h3><p>Product orders collect a cart and fulfilment details. Request flows collect a brief and give staff room to review before quoting.</p><div className="tip-rule"/><p className="helper">Add only the questions needed for this customer journey. Disabled flows stay in draft.</p></aside>
+    </div>}
+    {section === 'preview' && <div className="storefront-preview"><div className="storefront-preview-note"><span><b>Customer view</b> · Previewing your current draft. Orders and requests are disabled.</span><button className="secondary" onClick={() => setSection('business')}>Back to setup</button></div>{previewStore.flows.length ? <HojaStorefront key={JSON.stringify([previewStore.business_name, previewStore.business_kind, previewStore.products, previewStore.flows])} previewStore={previewStore}/> : <div className="storefront-preview-empty"><h2>Your storefront is taking shape</h2><p>Add an enabled customer flow to preview checkout alongside your products.</p><button className="primary" onClick={() => setSection('flows')}>Create a customer flow <ArrowUpRight size={15}/></button></div>}</div>}
+    {section !== 'preview' && <footer className="store-workspace-footer">{message && <p role="status">{message}</p>}{displayedURL && settings.published && <div className="store-published-link"><span>{import.meta.env.DEV ? 'Local preview link' : 'Storefront link'}<a href={displayedURL} target="_blank" rel="noreferrer">{displayedURL}<ArrowUpRight size={14}/></a></span><button className="secondary" onClick={() => void copyURL()}><Copy size={15}/>{copied ? 'Copied' : 'Copy link'}</button></div>}<button className="primary" disabled={busy} onClick={() => void publish()}>{busy ? 'Publishing…' : settings.published ? 'Update storefront' : 'Publish storefront'} <Store size={16}/></button></footer>}
+  </div>
+}

@@ -127,4 +127,24 @@ export const engine = {
   },
   async track(route: string, event: 'opened'|'started', eventId: string): Promise<void> { await request(`/api/v1/v/forms/analytics?route=${encodeURIComponent(route)}`, { method:'POST', body:JSON.stringify({ event, event_id:eventId }) }) },
   async analytics(route: string, from: string, to: string): Promise<{opened:number;started:number;submitted:number}> { return request(`/api/v1/system/forms/analytics?route=${encodeURIComponent(route)}&from=${from}&to=${to}`) },
+  async listRecords<T>(doctype: string, filters: Array<[string, string, unknown]> = [], limit = 100): Promise<T[]> {
+    const query = new URLSearchParams({ limit: String(limit) })
+    if (filters.length) query.set('filters', JSON.stringify(filters))
+    return request(`/api/v1/resource/${encodeURIComponent(doctype)}?${query}`)
+  },
+  async createRecord<T>(doctype: string, fields: Record<string, unknown>, idempotencyKey?: string): Promise<T> {
+    return request(`/api/v1/resource/${encodeURIComponent(doctype)}`, { method: 'POST', headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined, body: JSON.stringify(fields) })
+  },
+  async updateRecord<T>(doctype: string, name: string, fields: Record<string, unknown>): Promise<T> {
+    return request(`/api/v1/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(fields) })
+  },
+  async deleteRecord(doctype: string, name: string): Promise<void> {
+    await request(`/api/v1/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, { method: 'DELETE' })
+  },
+  async publicRecords<T>(doctype: string, limit = 100): Promise<T[]> {
+    const response = await fetch(sitePath(`/api/v1/public/resource/${encodeURIComponent(doctype)}?limit=${limit}`), { credentials: 'omit', headers: { Accept: 'application/json' } })
+    const payload = await response.json().catch(() => ({})) as { data?: T[]; error?: { message?: string } }
+    if (!response.ok) throw new EngineError(payload.error?.message || `Engine public read failed (${response.status})`, response.status)
+    return payload.data || []
+  },
 }

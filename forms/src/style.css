@@ -44,6 +44,15 @@ body { color: var(--ink); background: #F4F5F7; font-family: 'IBM Plex Sans', sys
 .nav span { background: #EEF3FD; border-radius: 5px; color: #3A3A42; }
 .sidebar-bottom { border-color: #E7E9ED; color: #0F0F12; }
 .sidebar-bottom small { color: #5C5C66; }
+.sidebar-account { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 6px; margin-top: auto; border: 0; border-top: 1px solid var(--line); background: transparent; text-align: left; cursor: pointer; }
+.sidebar-account > span:nth-child(2) { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.sidebar-account b,.sidebar-account small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu-wrap { position: relative; }
+.account-menu-trigger { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; max-width: 220px; padding: 7px 10px; }
+.account-menu-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu { position: absolute; z-index: 20; top: calc(100% + 7px); right: 0; width: 190px; padding: 5px; background: #fff; border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 12px 32px rgb(15 15 18 / 12%); }
+.account-menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.account-menu button:hover,.account-menu button:focus-visible { background: #F4F5F7; }
 .avatar { background: #EEF3FD; color: #0F0F12; }
 .main { background: #FFFFFF; }
 .topbar { border-color: #E7E9ED; }

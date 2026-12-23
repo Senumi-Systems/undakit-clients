@@ -2,7 +2,11 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function openWorkspace(page: Page) {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { data: { name: 'workspace-admin' } } }))
+  await page.route('**/api/auth/logout', (route) => route.fulfill({ json: { message: 'logged out' } }))
+  await page.route('**/api/cloud/auth/signout', (route) => route.fulfill({ json: { signed_out: true } }))
+  await page.route('**/api/cloud/billing', (route) => route.fulfill({ json: { state: 'trial', billing_email: 'owner@example.test', workspaces_used: 1, plan: { name: 'Starter', currency: 'KES', monthly_price_minor: 0 }, invoices: [] } }))
   await page.route('**/api/v1/system/views', (route) => route.fulfill({ json: { data: [] } }))
+  await page.route('**/api/v1/system/doctype*', (route) => route.fulfill({ status: 201, json: { data: { status: 'Active' } } }))
   await page.route('**/api/v1/resource/**', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { data: [] } })
     const doctype = new URL(route.request().url()).pathname.split('/').at(-1)
@@ -13,6 +17,21 @@ async function openWorkspace(page: Page) {
   await page.getByRole('button', { name: 'Storefront', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Storefront', exact: true })).toBeVisible()
 }
+
+test('account menu opens profile and billing and signs out of Hoja', async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Account menu' }).click()
+  await page.getByRole('menuitem', { name: 'Profile' }).click()
+  await expect(page.getByRole('heading', { name: 'Account details' })).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: 'workspace-admin' })).toBeVisible()
+  await page.getByRole('button', { name: 'Account menu' }).click()
+  await page.getByRole('menuitem', { name: 'Billing' }).click()
+  await expect(page.getByRole('heading', { name: 'Plan and billing' })).toBeVisible()
+  await expect(page.getByText('Starter')).toBeVisible()
+  await page.getByRole('button', { name: 'Account menu' }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to Hoja.' })).toBeVisible()
+})
 
 test('draft storefront preview follows current settings and blocks checkout submission', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
@@ -83,7 +102,7 @@ test('existing Hoja workspace sidebar opens storefront setup and dairy order com
   await openWorkspace(page)
   const engineWrites: Array<{ url: string; body: string }> = []
   page.on('request', (request) => {
-    if (['POST', 'PUT'].includes(request.method()) && request.url().includes('/api/v1/resource/')) engineWrites.push({ url: request.url(), body: request.postData() || '' })
+    if (['POST', 'PUT'].includes(request.method()) && (request.url().includes('/api/v1/resource/') || request.url().includes('/api/v1/system/doctype'))) engineWrites.push({ url: request.url(), body: request.postData() || '' })
   })
   await expect(page.getByRole('button', { name: /Forms/, exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Storefront', exact: true })).toHaveClass(/active/)
@@ -97,6 +116,7 @@ test('existing Hoja workspace sidebar opens storefront setup and dairy order com
   await page.getByLabel('Business name').fill('Milk House')
   await page.getByRole('button', { name: 'Publish storefront' }).click()
   await expect(page.getByText('Storefront content published to Engine. Cloud hostname assignment is not configured yet.')).toBeVisible()
+  expect(engineWrites.filter((write) => write.url.includes('/api/v1/system/doctype')).length).toBe(3)
   expect(engineWrites.some((write) => write.url.includes('Storefront%20Settings') && write.body.includes('DAIRY FROM OUR FARM'))).toBeTruthy()
   expect(engineWrites.some((write) => write.url.includes('Storefront%20Product') && write.body.includes('Fresh whole milk'))).toBeTruthy()
   expect(engineWrites.some((write) => write.url.includes('Customer%20Flow') && write.body.includes('product_order'))).toBeTruthy()

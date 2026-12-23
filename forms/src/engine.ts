@@ -5,6 +5,7 @@ export type FormDefinition = { name: string; route: string; label: string; sourc
 export type FormSummary = { name: string; label: string; route: string; source_doctype: string; questions: Question[]; draftVersion?: string; active?: boolean; acceptingResponses?: boolean }
 export type FormResponse = { id: string; form: string; route: string; form_version: string; created_at: string; answers: Record<string, unknown>; url_context?: Record<string, string> }
 export type ResponsePage = { data: FormResponse[]; meta: { total: number } }
+export type WorkspaceUser = { name: string; email: string; full_name?: string; roles?: string[] }
 export const RESPONSE_DOCTYPE = 'Form Response'
 
 export class EngineError extends Error {
@@ -46,7 +47,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const engine = {
-  async currentUser(): Promise<unknown> { return request('/api/auth/me') },
+  async currentUser(): Promise<WorkspaceUser> { return request('/api/auth/me') },
+  async logout(): Promise<void> { await request('/api/auth/logout', { method: 'POST', body: '{}' }) },
   async listForms(): Promise<FormSummary[]> {
     const payload = await request<unknown>('/api/v1/system/views')
     const views = Array.isArray(payload) ? payload as Array<Partial<FormDefinition> & { components?: FormDefinition['components'] }> : []
@@ -81,6 +83,20 @@ export const engine = {
     }
     })()
     try { await responseTypePromise } catch (cause) { responseTypePromise = null; throw cause }
+  },
+  async ensureDocType(definition: { name: string; module: string; title_field: string; fields: Array<{ fieldname: string; fieldtype: string }>; public_access?: { enabled: boolean; fields: string[]; filters?: unknown[] } }): Promise<void> {
+    try {
+      await request(`/api/v1/system/doctype?activate=true`, { method: 'POST', body: JSON.stringify(definition) })
+    } catch (cause) {
+      if (!(cause instanceof EngineError) || cause.status !== 409) throw cause
+      const existing = await request<{ status?: string; doctype?: { name?: string; fields?: Array<{ fieldname?: string; fieldtype?: string }>; public_access?: { enabled?: boolean; fields?: string[] } } }>(`/api/v1/system/doctype/${encodeURIComponent(definition.name)}`)
+      const fieldsMatch = definition.fields.every((field) => existing.doctype?.fields?.some((current) => current.fieldname === field.fieldname && current.fieldtype === field.fieldtype))
+      const publicFieldsMatch = !definition.public_access || definition.public_access.fields.every((field) => existing.doctype?.public_access?.fields?.includes(field))
+      if (existing.doctype?.name !== definition.name || !fieldsMatch || !publicFieldsMatch || existing.doctype.public_access?.enabled !== definition.public_access?.enabled) {
+        throw new Error(`Your storefront setup needs an Engine update. Contact your workspace administrator.`)
+      }
+      if (existing.status !== 'Active') throw new Error(`Your storefront setup is not active in Engine. Contact your workspace administrator.`)
+    }
   },
   async saveForm(form: FormSummary, activeView?: FormDefinition, acceptingResponses = true): Promise<{ version_id: string }> {
     const bindings = { fields: 'answers_json', questions: JSON.stringify(form.questions), route: form.route, submit_label: 'Send feedback', success_message: 'Thank you for sharing your feedback' }

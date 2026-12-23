@@ -6,6 +6,36 @@ const settingsType = 'Storefront Settings'
 const productType = 'Storefront Product'
 const flowType = 'Customer Flow'
 
+const field = (fieldname: string, fieldtype: string, label: string, extra: Record<string, unknown> = {}) => ({ fieldname, fieldtype, label, ...extra })
+const storefrontDocTypes = [
+  {
+    name: settingsType, module: 'Small Business', title_field: 'business_name', sort_field: 'modified', sort_order: 'DESC',
+    public_access: { enabled: true, list: true, read: true, fields: ['business_name', 'business_kind', 'logo', 'brand_color', 'hero_eyebrow', 'hero_title', 'hero_description', 'hero_action', 'catalogue_eyebrow', 'catalogue_title', 'bag_title', 'checkout_title', 'contact_phone', 'contact_email', 'public_policies'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'modified', sort_order: 'DESC', max_limit: 1, cache_max_age: 60 },
+    fields: [field('business_name', 'Data', 'Business Name', { reqd: true, in_list_view: true }), field('storefront_slug', 'Data', 'Storefront Slug', { reqd: true, unique: true }), field('business_kind', 'Select', 'Business Type', { options: 'dairy\nbakery\ngeneral', reqd: true, default: 'general' }), field('logo', 'Attach Image', 'Storefront Logo'), field('brand_color', 'Data', 'Brand Colour'), field('hero_eyebrow', 'Data', 'Storefront Header Eyebrow'), field('hero_title', 'Data', 'Storefront Header Title'), field('hero_description', 'Text', 'Storefront Header Description'), field('hero_action', 'Data', 'Storefront Header Action'), field('catalogue_eyebrow', 'Data', 'Catalogue Eyebrow'), field('catalogue_title', 'Data', 'Catalogue Title'), field('bag_title', 'Data', 'Bag Title'), field('checkout_title', 'Data', 'Checkout Title'), field('contact_phone', 'Data', 'Public Contact Phone'), field('contact_email', 'Data', 'Public Contact Email'), field('public_policies', 'Text', 'Public Policies'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
+  },
+  {
+    name: productType, module: 'Small Business', title_field: 'product_name', sort_field: 'sort_order', sort_order: 'ASC',
+    public_access: { enabled: true, list: true, read: true, fields: ['product_id', 'product_name', 'description', 'category', 'image', 'pack_sizes_json', 'available', 'sort_order'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'sort_order', sort_order: 'ASC', max_limit: 100, cache_max_age: 60 },
+    fields: [field('product_id', 'Data', 'Stable Product ID', { reqd: true, unique: true }), field('product_name', 'Data', 'Product Name', { reqd: true, in_list_view: true, search_index: true }), field('description', 'Text', 'Product Description'), field('category', 'Data', 'Category'), field('image', 'Attach Image', 'Product Image'), field('pack_sizes_json', 'JSON', 'Pack Sizes'), field('available', 'Check', 'Available', { default: '1' }), field('sort_order', 'Int', 'Sort Order', { default: '100' }), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\narchived', default: 'draft' })],
+  },
+  {
+    name: flowType, module: 'Small Business', title_field: 'title', sort_field: 'modified', sort_order: 'DESC',
+    public_access: { enabled: true, list: true, read: true, fields: ['flow_id', 'flow_version', 'flow_type', 'title', 'description', 'fields_json', 'confirmation'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'modified', sort_order: 'DESC', max_limit: 100, cache_max_age: 60 },
+    fields: [field('flow_id', 'Data', 'Stable Flow ID', { reqd: true }), field('flow_version', 'Int', 'Flow Version', { reqd: true, default: '1' }), field('flow_type', 'Select', 'Flow Type', { options: 'product_order\ncustom_request\nbooking\nregistration\nservice_request', reqd: true }), field('title', 'Data', 'Customer Flow Title', { reqd: true, in_list_view: true }), field('description', 'Text', 'Customer Flow Description'), field('fields_json', 'JSON', 'Published Field Definitions', { reqd: true }), field('confirmation', 'Text', 'Customer Confirmation Content'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
+  },
+]
+
+export async function ensureStorefrontDocTypes(): Promise<void> {
+  for (const definition of storefrontDocTypes) {
+    try {
+      await engine.ensureDocType(definition)
+    } catch (error) {
+      if (error instanceof Error) throw error
+      throw new Error(`Could not set up the storefront workspace. Please try again.`)
+    }
+  }
+}
+
 export async function loadStorefrontRecords() {
   const [settings, products, flows] = await Promise.all([
     engine.listRecords<StorefrontRecord>(settingsType, [], 10),
@@ -21,9 +51,11 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
   business_kind: string
   primary_color: string
   hero: { eyebrow: string; title: string; description: string; action: string }
+  copy: { catalogue_eyebrow: string; catalogue_title: string; bag_title: string; checkout_title: string }
   products: Array<{ id: string; name: string; description: string; image?: string; available: boolean; packs: Array<{ id: string; label: string; price: string; available: boolean }> }>
-  flows: Array<{ id: string; type: string; title: string; description: string; enabled: boolean; fields: unknown[] }>
+  flows: Array<{ id: string; type: string; title: string; description: string; confirmation: string; enabled: boolean; fields: unknown[] }>
 }): Promise<void> {
+  await ensureStorefrontDocTypes()
   const existingSettings = await engine.listRecords<StorefrontRecord>(settingsType, [], 10)
   const current = existingSettings.find((record) => record.storefront_slug === payload.slug) || existingSettings[0]
   const settings = {
@@ -36,6 +68,10 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
     hero_title: payload.hero.title,
     hero_description: payload.hero.description,
     hero_action: payload.hero.action,
+    catalogue_eyebrow: payload.copy.catalogue_eyebrow,
+    catalogue_title: payload.copy.catalogue_title,
+    bag_title: payload.copy.bag_title,
+    checkout_title: payload.copy.checkout_title,
     status: 'draft',
   }
   const profile = current
@@ -77,7 +113,7 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
       title: flow.title,
       description: flow.description,
       fields_json: flow.fields,
-      confirmation: flow.type === 'custom_request' ? 'Your request has been sent for review.' : 'Your order has been received.',
+      confirmation: flow.confirmation || (flow.type === 'custom_request' ? 'Your request has been sent for review.' : 'Your order has been received.'),
       status: 'published',
     }
     const created = await engine.createRecord<StorefrontRecord>(flowType, fields, `hoja-flow-${payload.slug}-${flow.id}-${version}`)
@@ -98,6 +134,10 @@ export type PublicStorefrontRecord = {
   hero_title?: string
   hero_description?: string
   hero_action?: string
+  catalogue_eyebrow?: string
+  catalogue_title?: string
+  bag_title?: string
+  checkout_title?: string
   logo?: string
   logo_url?: string
   storefront_slug?: string

@@ -28,6 +28,7 @@
   font-size: 11px;
 }
 .store-workspace-tabs button.active { color: var(--ws-action); border-bottom-color: var(--ws-action); font-weight: 600; }
+.store-workspace-tabs button:disabled { color: var(--ws-ink-3); cursor: not-allowed; opacity: .48; }
 .store-workspace-panel {
   max-width: 780px;
   padding: 22px;
@@ -244,4 +245,10 @@
 .store-setup-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 22px; padding: 16px; border: 1px solid var(--ws-line); border-radius: 8px; background: var(--ws-surface-2); }
 .store-setup-card h2 { margin-bottom: 4px; }
 .store-setup-card .store-workspace-help { margin: 0; }
+.store-setup-step { display: flex; align-items: center; gap: 14px; min-height: 132px; padding: 24px; border: 1px solid var(--ws-line); border-radius: 8px; background: var(--ws-surface-2); }
+.store-setup-step > div { flex: 1; }
+.store-setup-step h2 { margin: 0 0 5px; font-size: 17px; }
+.store-setup-step .store-workspace-help { margin: 0; }
+.store-setup-step-number { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 50%; color: var(--ws-paper); background: var(--ws-action); font-size: 13px; font-weight: 700; }
+@media (max-width: 560px) { .store-setup-step { align-items: flex-start; flex-wrap: wrap; padding: 18px; } .store-setup-step button { width: 100%; justify-content: center; } }
 @media (max-width: 560px) { .store-setup-card { align-items: flex-start; flex-direction: column; } }

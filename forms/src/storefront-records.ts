@@ -7,6 +7,18 @@ const productType = 'Storefront Product'
 const flowType = 'Customer Flow'
 
 const field = (fieldname: string, fieldtype: string, label: string, extra: Record<string, unknown> = {}) => ({ fieldname, fieldtype, label, ...extra })
+const normalizeJson = (value: unknown): unknown => {
+  if (typeof value === 'string') {
+    try { return normalizeJson(JSON.parse(value) as unknown) } catch { return value }
+  }
+  if (Array.isArray(value)) return value.map(normalizeJson)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, normalizeJson(item)]))
+  return value
+}
+const sameFlowDefinition = (record: StorefrontRecord, flow: { type: string; title: string; description: string; confirmation: string; fields: unknown[] }, confirmation: string) =>
+  record.flow_type === flow.type && record.title === flow.title && record.description === flow.description && record.confirmation === confirmation &&
+  JSON.stringify(normalizeJson(record.fields_json)) === JSON.stringify(normalizeJson(flow.fields))
+
 const storefrontDocTypes = [
   {
     name: settingsType, module: 'Small Business', title_field: 'business_name', sort_field: 'modified', sort_order: 'DESC',
@@ -103,8 +115,20 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
 
   const currentFlows = await engine.listRecords<StorefrontRecord>(flowType, [], 100)
   const publishableFlows = payload.flows.filter((flow) => flow.enabled)
+  const enabledFlowIDs = new Set(publishableFlows.map((flow) => flow.id))
+  for (const old of currentFlows.filter((item) => item.status === 'published' && !enabledFlowIDs.has(String(item.flow_id || '')))) {
+    await engine.updateRecord(flowType, old.name, { status: 'archived' })
+  }
   for (const flow of publishableFlows) {
     const versions = currentFlows.filter((item) => item.flow_id === flow.id)
+    const confirmation = flow.confirmation || (flow.type === 'custom_request' ? 'Your request has been sent for review.' : 'Your order has been received.')
+    const latest = [...versions].sort((left, right) => (Number(right.flow_version) || 0) - (Number(left.flow_version) || 0))[0]
+    if (latest?.status === 'published' && flow.fields.length > 0 && sameFlowDefinition(latest, flow, confirmation)) {
+      for (const duplicate of versions.filter((item) => item.status === 'published' && item.name !== latest.name)) {
+        await engine.updateRecord(flowType, duplicate.name, { status: 'archived' })
+      }
+      continue
+    }
     const version = Math.max(0, ...versions.map((item) => Number(item.flow_version) || 0)) + 1
     const fields = {
       flow_id: flow.id,
@@ -113,7 +137,7 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
       title: flow.title,
       description: flow.description,
       fields_json: flow.fields,
-      confirmation: flow.confirmation || (flow.type === 'custom_request' ? 'Your request has been sent for review.' : 'Your order has been received.'),
+      confirmation,
       status: 'published',
     }
     const created = await engine.createRecord<StorefrontRecord>(flowType, fields, `hoja-flow-${payload.slug}-${flow.id}-${version}`)

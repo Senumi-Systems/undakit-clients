@@ -127,8 +127,7 @@ export default function HojaStorefront({ previewStore }: { previewStore?: Storef
     try {
       if (previewStore) { setMessage('Preview only. This order or request has not been sent.'); return }
       if (import.meta.env.DEV && location.pathname.startsWith('/shop/')) {
-        setReference(`LOCAL-${Math.random().toString(36).slice(2, 8).toUpperCase()}`)
-        setMessage('')
+        setMessage('Local demo only. Your order or request was not sent or saved.')
         return
       }
       const path = flow.type === 'product_order' ? 'orders' : 'requests'

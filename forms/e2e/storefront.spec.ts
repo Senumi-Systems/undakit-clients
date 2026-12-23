@@ -36,6 +36,7 @@ test('account menu opens profile and billing and signs out of Hoja', async ({ pa
 test('draft storefront preview follows current settings and blocks checkout submission', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
   await openWorkspace(page)
+  await page.locator('details.store-hero-editor').first().locator('summary').click()
   await page.getByLabel('Small heading').fill('FROM THE COAST')
   await page.getByLabel('Main headline').fill('Fresh milk,\nmade local.')
   await page.getByLabel('Description').fill('Bottled daily by our family dairy.')
@@ -97,7 +98,7 @@ test('start from scratch offers an empty setup and a guided flow creation', asyn
   await page.screenshot({ path: 'test-results/hoja-storefront-product-image-preview.png', fullPage: true })
 })
 
-test('existing Hoja workspace sidebar opens storefront setup and dairy order completes', async ({ page }) => {
+test('existing Hoja workspace sidebar opens storefront setup and local demo does not fake a dairy order', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
   await openWorkspace(page)
   const engineWrites: Array<{ url: string; body: string }> = []
@@ -154,12 +155,43 @@ test('existing Hoja workspace sidebar opens storefront setup and dairy order com
   await page.getByLabel('Phone number').fill('+254700000000')
   await page.getByLabel('Pickup or delivery').selectOption('Pickup')
   await page.getByRole('button', { name: /Place order/ }).click()
-  await expect(page.getByRole('heading', { name: 'Thank you for your order.' })).toBeVisible()
-  await expect(page.getByText(/^Reference: LOCAL-/)).toBeVisible()
-  await page.screenshot({ path: 'test-results/hoja-storefront-confirmation.png', fullPage: true })
+  await expect(page.getByRole('alert')).toHaveText('Local demo only. Your order or request was not sent or saved.')
+  await expect(page.getByRole('heading', { name: 'Thank you for your order.' })).toHaveCount(0)
 })
 
-test('bakery setup publishes custom cake request flow', async ({ page }) => {
+test('re-publishing an unchanged storefront does not create duplicate flow versions', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await openWorkspace(page)
+  const records = new Map<string, Array<Record<string, unknown>>>()
+  await page.route('**/api/v1/resource/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const parts = url.pathname.split('/').filter(Boolean)
+    const doctype = decodeURIComponent(parts[parts.length - (request.method() === 'PUT' ? 2 : 1)] || '')
+    const list = records.get(doctype) || []
+    if (request.method() === 'GET') return route.fulfill({ json: { data: list } })
+    if (request.method() === 'POST') {
+      const saved = { name: `record-${doctype}-${list.length + 1}`, ...(request.postDataJSON() as Record<string, unknown>) }
+      records.set(doctype, [...list, saved])
+      return route.fulfill({ status: 201, json: { data: saved } })
+    }
+    if (request.method() === 'PUT') {
+      const name = decodeURIComponent(parts.at(-1) || '')
+      const fields = request.postDataJSON() as Record<string, unknown>
+      const updated = list.map((record) => record.name === name ? { ...record, ...fields } : record)
+      records.set(doctype, updated)
+      return route.fulfill({ json: { data: updated.find((record) => record.name === name) || {} } })
+    }
+    return route.fulfill({ status: 405, json: { error: 'method not allowed' } })
+  })
+  await page.getByRole('button', { name: 'Publish storefront' }).click()
+  await expect(page.getByRole('button', { name: 'Update storefront' })).toBeVisible()
+  await page.getByRole('button', { name: 'Update storefront' }).click()
+  await expect(page.getByText('Storefront content published to Engine. Cloud hostname assignment is not configured yet.')).toBeVisible()
+  expect(records.get('Customer Flow')).toHaveLength(1)
+})
+
+test('bakery local demo does not fake a saved cake request', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
   await openWorkspace(page)
   await page.getByRole('button', { name: 'Bakery' }).click()
@@ -180,6 +212,7 @@ test('bakery setup publishes custom cake request flow', async ({ page }) => {
   await page.getByLabel('Your name').fill('Asha Demo')
   await page.getByLabel('Phone number').fill('+254700000000')
   await page.getByRole('button', { name: 'Send request for a quote' }).click()
-  await expect(page.getByRole('heading', { name: 'Your baker will be in touch.' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('Local demo only. Your order or request was not sent or saved.')
+  await expect(page.getByRole('heading', { name: 'Your baker will be in touch.' })).toHaveCount(0)
   await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 390)
 })

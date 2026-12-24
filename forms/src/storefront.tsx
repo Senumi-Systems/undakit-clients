@@ -3,6 +3,7 @@ import { ArrowRight, CakeSlice, Check, Cookie, Milk, Package, ShoppingBag } from
 import { storefrontImageUrl } from './storefront-files'
 import { sitePrefix, storefrontTenantPrefix, useDevStorefrontTenant } from './engine'
 import { readPublishedStorefront } from './storefront-records'
+import { storefrontSlugFromHostname } from './storefront-domain'
 import './storefront.css'
 
 type Pack = { id: string; label: string; price: number; available: boolean }
@@ -13,12 +14,7 @@ export type StorefrontPreview = { business_name: string; business_kind?: 'dairy'
 type Storefront = StorefrontPreview
 type Line = { product_id: string; pack_size_id: string; quantity: number }
 const money = (amount: number) => `KSh ${new Intl.NumberFormat('en-KE').format(amount)}`
-const reserved = new Set(['app', 'api', 'admin', 'auth', 'cdn', 'dashboard', 'help', 'status', 'www'])
 const storefrontPath = () => location.pathname.replace(/^\/s\/[^/]+(?=\/)/, '')
-const isStorefrontHost = (hostname: string) => {
-  const labels = hostname.toLowerCase().split('.')
-  return labels.length === 3 && labels[2] === 'app' && labels[1] === 'hoja' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(labels[0]) && !reserved.has(labels[0])
-}
 
 export default function HojaStorefront({ previewStore }: { previewStore?: StorefrontPreview }) {
   const [store, setStore] = useState<Storefront | null>(null)
@@ -36,7 +32,7 @@ export default function HojaStorefront({ previewStore }: { previewStore?: Storef
   const [bagNotice, setBagNotice] = useState('')
   const idempotencyKey = useRef(crypto.randomUUID())
   const path = storefrontPath()
-  const backToStorefrontHref = import.meta.env.DEV && path.startsWith('/shop/') ? `${storefrontTenantPrefix()}${path}` : '/'
+  const backToStorefrontHref = path.startsWith('/shop/') && storefrontTenantPrefix() ? `${storefrontTenantPrefix()}${path}` : '/'
 
   useEffect(() => {
     if (previewStore) {
@@ -46,16 +42,20 @@ export default function HojaStorefront({ previewStore }: { previewStore?: Storef
       return
     }
     const path = storefrontPath()
-    const localShopPath = import.meta.env.DEV && path.startsWith('/shop/')
-    const localShopSlug = localShopPath ? path.split('/')[2] : ''
-    const hasWorkspaceTenant = localShopSlug ? Boolean(sitePrefix()) || useDevStorefrontTenant(localShopSlug) : false
-    if (localShopPath && !hasWorkspaceTenant) {
+    const shopPath = path.startsWith('/shop/')
+    const requestedSlug = shopPath ? path.split('/')[2] : storefrontSlugFromHostname(location.hostname)
+    const hasWorkspaceTenant = shopPath ? Boolean(sitePrefix()) || (import.meta.env.DEV && useDevStorefrontTenant(requestedSlug)) : false
+    if (shopPath && !hasWorkspaceTenant) {
       setMessage('This local storefront has not been linked to a workspace yet.')
       return
     }
-    if (!isStorefrontHost(location.hostname) && !(import.meta.env.DEV && (path === '/storefront' || hasWorkspaceTenant))) { setMessage('This storefront address is not available.'); return }
+    if (!requestedSlug && !(import.meta.env.DEV && path === '/storefront')) { setMessage('This storefront address is not available.'); return }
     let active = true
     readPublishedStorefront().then(({ settings, products, flows }) => {
+      if (requestedSlug && settings.storefront_slug !== requestedSlug) {
+        setMessage('This storefront address is not available.')
+        return
+      }
       const loadedFlows: Flow[] = flows.map((item) => ({ id: item.flow_id || item.name, version: Number(item.flow_version) || 1, type: item.flow_type === 'custom_request' ? 'custom_request' : 'product_order', title: item.title || '', description: typeof item.description === 'string' ? item.description : '', confirmation: item.confirmation, fields: Array.isArray(item.fields_json) ? item.fields_json as Field[] : [] }))
       const loaded: Storefront = {
         business_name: settings.business_name || '',

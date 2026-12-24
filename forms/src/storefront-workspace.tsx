@@ -101,8 +101,10 @@ export default function StorefrontWorkspace() {
   }, [])
 
   const set = <K extends keyof Settings>(field: K, value: Settings[K]) => setSettings((old) => ({ ...old, [field]: value, published: false }))
-  const url = useMemo(() => `${location.origin}${storefrontTenantPrefix()}/shop/${settings.slug}`, [settings.slug])
-  const displayedURL = import.meta.env.DEV ? url : ''
+  const url = useMemo(() => import.meta.env.DEV
+    ? `${location.origin}${storefrontTenantPrefix()}/shop/${settings.slug}`
+    : `${location.protocol}//${settings.slug}.mradiafrica.com${storefrontTenantPrefix()}/shop/${settings.slug}`, [settings.slug])
+  const displayedURL = url
   const previewStore = useMemo<StorefrontPreview>(() => ({ business_name: settings.business_name || 'Your business', business_kind: settings.business_kind, primary_color: settings.primary_color, logo: settings.logo, hero: settings.hero, copy: settings.copy, products: settings.products.filter((product) => product.available).map((product) => ({ id: product.id, name: product.name || 'Untitled product', description: product.description, image: product.image, packs: product.packs.map((pack) => ({ ...pack, price: Number(pack.price) || 0 })) })), flows: settings.flows.filter((flow) => flow.enabled).map((flow) => ({ ...flow, version: 1 })) }), [settings])
   const createFlow = (type: Flow['type']) => {
     const flow: Flow = type === 'product_order'
@@ -171,7 +173,7 @@ export default function StorefrontWorkspace() {
       const saved = { ...payload, published: true }
       if (import.meta.env.DEV) localStorage.setItem(key, JSON.stringify(saved))
       setSettings(saved)
-      setMessage('Storefront content published to Engine. Cloud hostname assignment is not configured yet.')
+      setMessage('Storefront published. Share the link with your customers.')
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Storefront could not be published.') }
     finally { setBusy(false) }
   }

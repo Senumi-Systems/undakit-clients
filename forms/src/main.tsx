@@ -1,10 +1,9 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { storefrontSlugFromHostname } from './storefront-domain'
 
 const route = location.pathname.replace(/^\/s\/[^/]+(?=\/)/, '').replace(/\/$/, '') || '/'
-const storefrontLabels = new Set(['app', 'api', 'admin', 'auth', 'cdn', 'dashboard', 'help', 'status', 'www'])
-const hostParts = location.hostname.toLowerCase().split('.')
-const isStorefrontHost = hostParts.length === 3 && hostParts[1] === 'hoja' && hostParts[2] === 'app' && !storefrontLabels.has(hostParts[0])
+const isStorefrontHost = Boolean(storefrontSlugFromHostname(location.hostname))
 let verificationToken = ''
 if (route === '/verify') {
   verificationToken = new URLSearchParams(location.hash.slice(1)).get('token') || ''

@@ -14,7 +14,10 @@ const root = createRoot(document.getElementById('root')!)
 root.render(<main aria-busy="true" style={{ minHeight: '100vh', padding: '24px', color: '#626b64', font: '13px system-ui, sans-serif' }}>Opening Hoja…</main>)
 
 async function renderRoute() {
-  if (route === '/signup') {
+  if (route === '/') {
+    const { default: Landing } = await import('./landing')
+    root.render(<React.StrictMode><Landing /></React.StrictMode>)
+  } else if (route === '/signup') {
     const { default: Signup } = await import('./signup')
     root.render(<React.StrictMode><Signup /></React.StrictMode>)
   } else if (route === '/login') {

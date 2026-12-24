@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, LoaderCircle, LockKeyhole } from 'lucide-react'
 
 type Status = 'form' | 'pending' | 'verification' | 'error'
-type UseCase = 'feedback' | 'research' | 'onboarding' | 'event' | 'other'
+type UseCase = 'feedback' | 'research' | 'onboarding' | 'event' | 'storefront' | 'both' | 'other'
 type Starter = 'feedback' | 'onboarding' | 'blank'
 type SignupResult = { status?: string; stage?: string; retryable?: boolean }
 type SignupPayload = {
@@ -19,8 +19,16 @@ const USE_CASES: Array<{ id: UseCase; label: string; detail: string }> = [
   { id: 'research', label: 'Product research', detail: 'Understand needs, ideas, and product decisions.' },
   { id: 'onboarding', label: 'Customer onboarding', detail: 'Welcome people and learn what they need first.' },
   { id: 'event', label: 'Event feedback', detail: 'Hear what attendees thought and what comes next.' },
+  { id: 'storefront', label: 'A storefront for orders and requests', detail: 'Show products and let customers order or ask for something custom.' },
+  { id: 'both', label: 'Forms and a storefront together', detail: 'Collect answers and give customers a place to browse and order.' },
   { id: 'other', label: 'Something else', detail: 'Use forms for another kind of conversation.' },
 ]
+
+function requestedUseCase(): UseCase {
+  if (typeof window === 'undefined') return 'feedback'
+  const value = new URLSearchParams(window.location.search).get('use_case')
+  return USE_CASES.some((item) => item.id === value) ? value as UseCase : 'feedback'
+}
 
 function cloudError(body: unknown): string {
   if (typeof body !== 'object' || body === null) return 'We couldn’t create your account. Please try again.'
@@ -38,7 +46,7 @@ export default function Signup() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [workspace, setWorkspace] = useState('')
-  const [useCase, setUseCase] = useState<UseCase>('feedback')
+  const [useCase, setUseCase] = useState<UseCase>(requestedUseCase)
   const [starter, setStarter] = useState<Starter>('feedback')
   const [teamSize, setTeamSize] = useState('')
   const [accepted, setAccepted] = useState(false)
@@ -108,10 +116,10 @@ export default function Signup() {
   if (status === 'verification') return <main className="signup-page"><header className="signup-brand"><span className="hoja-logo">h</span><span>Hoja <small>by Undakit</small></span></header><section className="signup-result"><span className="result-mark"><Check size={21}/></span><p className="eyebrow">CHECK YOUR INBOX</p><h1>One quick step.</h1><p>Cloud accepted your signup and requested email verification. Use the link in your email to verify the account and continue to your workspace.</p><div className="result-email">{email}</div><p className="transient-note">Cloud recorded your use case, first-form choice, and team size with the provisioning request. Hoja’s workspace profile still needs to load these preferences after handoff.</p></section></main>
   if (status === 'pending') return <main className="signup-page"><header className="signup-brand"><span className="hoja-logo">h</span><span>Hoja <small>by Undakit</small></span></header><section className="signup-result"><span className="result-mark pending-mark"><LoaderCircle size={21}/></span><p className="eyebrow">WORKSPACE SETUP</p><h1>Cloud is preparing your workspace.</h1><p>{busy ? 'Checking setup with Cloud…' : 'Hoja is checking setup with Cloud automatically. You can also check now.'}</p>{error && <p className="signup-error" role="status">{error}</p>}<form onSubmit={submit}><input type="hidden" value={fullName}/><button className="signup-submit" disabled={busy}>{busy ? 'Checking…' : 'Check setup now'} <ArrowRight size={16}/></button></form><p className="transient-note">Hoja reuses the same secure signup request while checking, so it cannot create a second workspace.</p></section></main>
 
-  return <main className="signup-page"><header className="signup-brand"><span className="hoja-logo">h</span><span>Hoja <small>by Undakit</small></span><a href="/login">Already have an account? Sign in</a></header><div className="signup-layout"><section className="signup-intro"><p className="eyebrow">A BETTER WAY TO LISTEN</p><h1>Ask better questions.<br/><em>Put answers to work.</em></h1><p>Set up your Hoja workspace and start collecting thoughtful feedback, surveys, and onboarding responses.</p><div className="signup-proof"><span>One secure workspace</span><span>Public forms without respondent accounts</span><span>Your responses stay tenant-scoped</span></div></section><form className="signup-form" onSubmit={submit}>
+  return <main className="signup-page"><header className="signup-brand"><span className="hoja-logo">h</span><span>Hoja <small>by Undakit</small></span><a href="/login">Already have an account? Sign in</a></header><div className="signup-layout"><section className="signup-intro"><p className="eyebrow">A BETTER WAY TO CONNECT</p><h1>Make room for<br/><em>good business.</em></h1><p>Set up a workspace for customer forms, a storefront, or both. You can add the other as your work grows.</p><div className="signup-proof"><span>Forms for feedback and onboarding</span><span>A storefront for orders and requests</span><span>One workspace to manage both</span></div></section><form className="signup-form" onSubmit={submit}>
     <p className="step-label">GET STARTED <span>01 / 01</span></p><h2>Your workspace</h2><p className="form-intro">A few details to create your Cloud account and workspace.</p>
     <div className="signup-fields"><label>Owner name<input autoComplete="name" required maxLength={160} value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your name"/></label><label>Work email<input type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@organization.com"/></label><label>Password<input type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 10 characters"/><small>Use at least 10 characters. Cloud manages your account credentials.</small></label><label>Workspace name<input autoComplete="organization" required maxLength={160} value={workspace} onChange={(event) => setWorkspace(event.target.value)} placeholder="Your organization"/></label></div>
-    <fieldset className="signup-choices"><legend>What do you want to ask? <span>Choose one</span></legend><div className="usecase-list">{USE_CASES.map((item) => <label className={`usecase-choice ${useCase === item.id ? 'choice-active' : ''}`} key={item.id}><input type="radio" name="use-case" value={item.id} checked={useCase === item.id} onChange={() => setUseCase(item.id)}/><span><b>{item.label}</b><small>{item.detail}</small></span></label>)}</div></fieldset>
+    <fieldset className="signup-choices"><legend>What should your workspace help you do? <span>Choose one</span></legend><div className="usecase-list">{USE_CASES.map((item) => <label className={`usecase-choice ${useCase === item.id ? 'choice-active' : ''}`} key={item.id}><input type="radio" name="use-case" value={item.id} checked={useCase === item.id} onChange={() => setUseCase(item.id)}/><span><b>{item.label}</b><small>{item.detail}</small></span></label>)}</div></fieldset>
     <div className="signup-fields extra-fields"><label>Your first form<select value={starter} onChange={(event) => setStarter(event.target.value as Starter)}><option value="feedback">Customer feedback</option><option value="onboarding">Customer onboarding</option><option value="blank">Start blank</option></select></label><label>Team size <span className="optional">Optional</span><select value={teamSize} onChange={(event) => setTeamSize(event.target.value)}><option value="">Choose later</option><option value="1">Just me</option><option value="2-10">2–10 people</option><option value="11-50">11–50 people</option><option value="51-100">51–100 people</option><option value="100+">More than 100</option></select></label></div>
     <p className="setup-data-note">Cloud records your use case, first-form choice, and team size with the provisioning request. Hoja’s workspace profile still needs to load these preferences after handoff.</p>
     <label className="consent"><input type="checkbox" required checked={accepted} onChange={(event) => setAccepted(event.target.checked)}/><span>I understand that my account details will be sent to Undakit Cloud to create an account and workspace. This does not subscribe me to marketing updates.</span></label>

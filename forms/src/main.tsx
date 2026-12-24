@@ -23,6 +23,9 @@ async function renderRoute() {
   } else if (route === '/login') {
     const { default: HojaLogin } = await import('./login')
     root.render(<React.StrictMode><HojaLogin /></React.StrictMode>)
+  } else if (route === '/reset-password') {
+    const { default: HojaPasswordReset } = await import('./password-reset')
+    root.render(<React.StrictMode><HojaPasswordReset /></React.StrictMode>)
   } else if (route === '/verify') {
     const { default: Verify } = await import('./verify')
     root.render(<React.StrictMode><Verify token={verificationToken} /></React.StrictMode>)

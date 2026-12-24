@@ -450,6 +450,7 @@ input:focus::placeholder,textarea:focus::placeholder { color: transparent; }
   cursor: pointer;
 }
 .login-link-button:disabled { cursor: not-allowed; opacity: .55; }
+.reset-login-link { display:inline-flex; align-items:center; gap:6px; justify-self:start; color:var(--ws-ink-2, #3A3A42); font-size:12px; text-decoration:underline; text-underline-offset:3px; }
 .signup-fields input,
 .signup-fields select {
   border-color: var(--ws-line-2, #DADDE3);

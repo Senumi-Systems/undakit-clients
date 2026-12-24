@@ -22,7 +22,10 @@ export default function Verify({ token }: { token: string }) {
         if (!response.ok) throw new Error(result.error || 'Cloud could not verify this link. Sign in to request a fresh connection.')
         if (!result.tenant_id || !result.handoff_code || result.product_id !== 'hoja') throw new Error('Cloud verified your account but did not return a Hoja workspace handoff. Sign in after Hoja setup is complete.')
         const tenantPath = `/s/${encodeURIComponent(result.tenant_id)}`
+        const csrfBootstrap = await fetch(`${tenantPath}/api/auth/me`, { credentials: 'include' })
+        if (!csrfBootstrap.ok && csrfBootstrap.status !== 401) throw new Error('Could not prepare a secure workspace connection. Sign in again.')
         const csrf = document.cookie.match(/(?:^|;\s*)undakit_csrf=([^;]*)/)?.[1]
+        if (!csrf) throw new Error('Could not prepare a secure workspace connection. Sign in again.')
         const exchange = await fetch(`${tenantPath}/api/auth/cloud/handoff`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json',...(csrf ? {'X-Undakit-CSRF-Token':decodeURIComponent(csrf)} : {})}, body:JSON.stringify({code:result.handoff_code,audience:'hoja'}) })
         if (!exchange.ok) throw new Error('Your secure Hoja connection could not be verified. Sign in to request a fresh connection.')
         if (mounted.current) location.replace(`${tenantPath}/forms`)

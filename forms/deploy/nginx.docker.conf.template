@@ -82,6 +82,10 @@ server {
     location ~ ^/s/(?<engine_tenant>[^/]+)/api(?:/|$) {
         proxy_http_version 1.1;
         proxy_set_header Cookie "$undakit_cookies_without_site; undakit_site=$engine_tenant";
+        # Browser calls are same-origin at this proxy. Do not forward the
+        # public Origin through the internal Engine hop; the browser's CSRF
+        # double-submit token remains the state-change protection.
+        proxy_set_header Origin "";
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

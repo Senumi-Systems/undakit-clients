@@ -53,7 +53,7 @@ export default function HojaStorefront({ previewStore }: { previewStore?: Storef
     let active = true
     const resolveAndLoad = async () => {
       if (!shopPath && requestedSlug && !import.meta.env.DEV) {
-        const response = await fetch(`/api/public/storefronts/resolve?hostname=${encodeURIComponent(location.hostname)}`, { headers: { Accept: 'application/json' } })
+        const response = await fetch(`/api/cloud/public/storefronts/resolve?hostname=${encodeURIComponent(location.hostname)}`, { headers: { Accept: 'application/json' } })
         const resolution = await response.json().catch(() => ({})) as { tenant_id?: string; slug?: string; message?: string }
         if (!response.ok || !resolution.tenant_id || !resolution.slug) throw new Error(resolution.message || 'This storefront address is not available.')
         if (resolution.slug !== requestedSlug) throw new Error('This storefront address is not available.')

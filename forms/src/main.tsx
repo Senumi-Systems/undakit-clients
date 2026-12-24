@@ -19,7 +19,7 @@ async function renderRoute() {
   if (new URLSearchParams(location.search).has('route')) {
     const { default: App } = await import('./app')
     root.render(<React.StrictMode><App /></React.StrictMode>)
-  } else if (route === '/') {
+  } else if (route === '/' && !isStorefrontHost) {
     const { default: Landing } = await import('./landing')
     root.render(<React.StrictMode><Landing /></React.StrictMode>)
   } else if (route === '/signup') {

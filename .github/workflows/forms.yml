@@ -1,0 +1,29 @@
+name: Forms web
+
+on:
+  pull_request:
+    paths:
+      - 'forms/**'
+      - '.github/workflows/forms.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'forms/**'
+      - '.github/workflows/forms.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  forms-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+        working-directory: forms
+      - run: bun run build
+        working-directory: forms

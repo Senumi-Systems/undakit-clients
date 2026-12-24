@@ -4,36 +4,22 @@ on:
   pull_request:
     paths:
       - 'web/**'
-      - 'forms/**'
       - 'mobile/**'
       - 'sdk/**'
-      - '.github/workflows/**'
+      - '.github/workflows/clients.yml'
   push:
     branches: [main]
     paths:
       - 'web/**'
-      - 'forms/**'
       - 'mobile/**'
       - 'sdk/**'
-      - '.github/workflows/**'
+      - '.github/workflows/clients.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  forms-web:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-      - run: bun install --frozen-lockfile
-        working-directory: forms
-      - run: bun run build
-        working-directory: forms
-
   workspace-web:
     runs-on: ubuntu-latest
     steps:

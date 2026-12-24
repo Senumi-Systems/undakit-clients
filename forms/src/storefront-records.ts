@@ -89,9 +89,14 @@ for (var i = 0; i < fields.length; i++) {
   if (field.type === "time" && !/^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$/.test(value)) throw new Error("Enter a valid time.");
   if (field.type === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error("Enter a valid email address.");
 }
-var method = String(answers.delivery_method || "");
-if (method !== "Pickup" && method !== "Delivery") throw new Error("Choose pickup or delivery.");
-if (method === "Delivery" && !String(answers.address || "").trim()) throw new Error("Enter a delivery address.");
+// The order flow is workspace-editable. Fulfilment fields are optional
+// metadata, not a fixed contract: the published field definitions above are
+// the source of truth for which answers are required.
+var methodField = fields.find(function (field) { return field.id === "delivery_method" && field.type === "select"; });
+var method = methodField ? String(answers.delivery_method || "") : "";
+if (method !== "Pickup" && method !== "Delivery") method = "";
+var addressField = fields.find(function (field) { return field.id === "address"; });
+var address = addressField ? String(answers.address || "").trim() : "";
 var cart = doc.cart_json;
 if (typeof cart === "string") cart = JSON.parse(cart);
 if (!Array.isArray(cart) || cart.length < 1 || cart.length > 50) throw new Error("Your bag is empty or invalid.");
@@ -112,7 +117,7 @@ for (var lineIndex = 0; lineIndex < cart.length; lineIndex++) {
 }
   doc.items_json = JSON.stringify(snapshot); doc.customer_answers_json = JSON.stringify(answers); doc.total = total; doc.currency = "KES";
 doc.contact_name = String(answers.contact_name || "").trim(); doc.contact_phone = String(answers.contact_phone || "").trim();
-doc.fulfilment_method = method; doc.fulfilment_address = method === "Delivery" ? String(answers.address || "").trim() : "";
+doc.fulfilment_method = method; doc.fulfilment_address = method === "Delivery" ? address : "";
 doc.payment_status = "Pending"; doc.status = "Submitted"; doc.reference = "ORD-" + doc.name;
 return { doc: doc };
 `
@@ -142,8 +147,11 @@ for (var i = 0; i < fields.length; i++) {
   if (field.type === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error("Enter a valid email address.");
 }
 doc.request_data_json = JSON.stringify(answers); doc.customer_name = String(answers.contact_name || "").trim(); doc.customer_phone = String(answers.contact_phone || "").trim();
-doc.fulfilment_method = String(answers.delivery_method || ""); doc.fulfilment_address = doc.fulfilment_method === "Delivery" ? String(answers.address || "").trim() : "";
-if (doc.fulfilment_method === "Delivery" && !doc.fulfilment_address) throw new Error("Enter a delivery address.");
+var methodField = fields.find(function (field) { return field.id === "delivery_method" && field.type === "select"; });
+var method = methodField ? String(answers.delivery_method || "") : "";
+doc.fulfilment_method = method;
+var addressField = fields.find(function (field) { return field.id === "address"; });
+doc.fulfilment_address = method === "Delivery" && addressField ? String(answers.address || "").trim() : "";
 doc.reference = "REQ-" + doc.name; doc.status = "Awaiting Review";
 return { doc: doc };
 `

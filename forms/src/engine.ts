@@ -207,9 +207,10 @@ export const engine = {
   },
   async track(route: string, event: 'opened'|'started', eventId: string): Promise<void> { await request(`/api/v1/v/forms/analytics?route=${encodeURIComponent(route)}`, { method:'POST', body:JSON.stringify({ event, event_id:eventId }) }) },
   async analytics(route: string, from: string, to: string): Promise<{opened:number;started:number;submitted:number}> { return request(`/api/v1/system/forms/analytics?route=${encodeURIComponent(route)}&from=${from}&to=${to}`) },
-  async listRecords<T>(doctype: string, filters: Array<[string, string, unknown]> = [], limit = 100): Promise<T[]> {
-    const query = new URLSearchParams({ limit: String(limit) })
+  async listRecords<T>(doctype: string, filters: Array<[string, string, unknown]> = [], limit = 100, offset = 0, orderBy = ''): Promise<T[]> {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
     if (filters.length) query.set('filters', JSON.stringify(filters))
+    if (orderBy) query.set('order_by', orderBy)
     return request(`/api/v1/resource/${encodeURIComponent(doctype)}?${query}`)
   },
   async createRecord<T>(doctype: string, fields: Record<string, unknown>, idempotencyKey?: string): Promise<T> {

@@ -18,6 +18,11 @@ export interface AssistantSession {
 const CONNECTION_FAILED = 'Failed to fetch'
 const FALLBACK = 'We couldn’t sign you in. Try again in a moment.'
 
+function csrfToken(): string {
+  const match = document.cookie.match(/(?:^|;\s*)undakit_csrf=([^;]*)/)
+  return match ? decodeURIComponent(match[1]) : ''
+}
+
 function signInMessage(status: number, body: Record<string, unknown>): string {
   if (status === 401) return 'That email and password don’t match a Assistant account.'
   if (status === 202) return 'Your workspace is still being set up. Try again in a minute.'
@@ -56,8 +61,9 @@ export async function signInWithAssistant(email: string, password: string): Prom
 export async function redeemTenantHandoff(tenant: string, code: string): Promise<void> {
   let response: Response
   try {
+    const token = csrfToken()
     response = await fetch(`/s/${encodeURIComponent(tenant)}/api/auth/cloud/handoff`, {
-      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Undakit-CSRF-Token': token } : {}) }, body: JSON.stringify({ code }),
     })
   } catch {
     throw new AssistantSignInError(0, CONNECTION_FAILED)

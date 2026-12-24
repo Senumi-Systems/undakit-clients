@@ -25,7 +25,12 @@ export default function HojaLogin() {
       throw new Error(signed.value.error || 'Cloud could not prepare a secure Hoja sign-in.')
     }
     const tenantPath = `/s/${encodeURIComponent(signed.value.tenant_id)}`
+    const csrfBootstrap = await fetch(`${tenantPath}/api/auth/me`, { credentials: 'include' })
+    if (!csrfBootstrap.ok && csrfBootstrap.status !== 401) {
+      throw new Error('Could not prepare a secure workspace connection. Sign in again.')
+    }
     const csrf = document.cookie.match(/(?:^|;\s*)undakit_csrf=([^;]*)/)?.[1]
+    if (!csrf) throw new Error('Could not prepare a secure workspace connection. Sign in again.')
     const exchange = await fetch(`${tenantPath}/api/auth/cloud/handoff`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-Undakit-CSRF-Token': decodeURIComponent(csrf) } : {}) }, body: JSON.stringify({ code: signed.value.handoff_code, audience: 'hoja' }) })
     if (!exchange.ok) throw new Error('The secure workspace connection expired or could not be verified. Sign in again for a fresh connection.')
     location.assign(`${tenantPath}/forms`)

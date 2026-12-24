@@ -15,7 +15,6 @@ export default function Landing() {
       </header>
 
       <div className="landing-copy">
-        <p className="landing-eyebrow"><span/> FORMS AND STOREFRONTS</p>
         <h1>Get feedback.<br/>Take orders.</h1>
         <p className="landing-description">Make a form to hear from customers. Set up a storefront where they can see what you sell and place an order.</p>
         <div className="landing-actions"><a className="landing-cta" href="/signup">Start free <ArrowRight size={17}/></a><a className="landing-secondary" href="/login">Sign in</a></div>
@@ -28,7 +27,7 @@ export default function Landing() {
     </section>
 
     <section className="landing-products" aria-labelledby="landing-products-heading">
-      <div className="landing-section-heading"><p className="landing-eyebrow">PICK WHAT YOU NEED</p><h2 id="landing-products-heading">Forms for questions. Storefronts for orders.</h2><p>Start with one. Add the other later.</p></div>
+      <div className="landing-section-heading"><h2 id="landing-products-heading">Forms for questions. Storefronts for orders.</h2><p>Start with one. Add the other later.</p></div>
       <div className="landing-product-grid">{benefits.map(({ icon: Icon, title, detail, link, action }) => <article className="landing-product" key={title}><span className="product-icon"><Icon size={18}/></span><div><h3>{title}</h3><p>{detail}</p><a href={link}>{action} <ArrowRight size={15}/></a></div></article>)}</div>
       <p className="landing-both-note">Need both? <a href="/signup?use_case=both">Set up Forms and Storefront together <ArrowRight size={14}/></a></p>
     </section>

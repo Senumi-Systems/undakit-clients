@@ -120,25 +120,6 @@
   text-align: center;
 }
 
-.landing-eyebrow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin: 0 0 13px;
-  color: #425a49;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: .15em;
-}
-
-.landing-eyebrow > span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #4f7d55;
-}
-
 .landing-copy h1 {
   margin: 0;
   color: #162019;
@@ -218,10 +199,6 @@
 
 .landing-section-heading {
   text-align: center;
-}
-
-.landing-section-heading .landing-eyebrow {
-  margin-bottom: 9px;
 }
 
 .landing-section-heading h2 {

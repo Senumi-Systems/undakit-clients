@@ -14,7 +14,13 @@ const root = createRoot(document.getElementById('root')!)
 root.render(<main aria-busy="true" style={{ minHeight: '100vh', padding: '24px', color: '#626b64', font: '13px system-ui, sans-serif' }}>Opening Hoja…</main>)
 
 async function renderRoute() {
-  if (route === '/') {
+  // Public form links may use the tenant root plus ?route=/forms/....
+  // They must enter the app's public-form renderer before the marketing
+  // landing route handles `/`.
+  if (new URLSearchParams(location.search).has('route')) {
+    const { default: App } = await import('./app')
+    root.render(<React.StrictMode><App /></React.StrictMode>)
+  } else if (route === '/') {
     const { default: Landing } = await import('./landing')
     root.render(<React.StrictMode><Landing /></React.StrictMode>)
   } else if (route === '/signup') {

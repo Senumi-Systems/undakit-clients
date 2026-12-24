@@ -437,6 +437,19 @@ input:focus::placeholder,textarea:focus::placeholder { color: transparent; }
   color: var(--ws-ink-2, #3A3A42);
   font-size: 12px;
 }
+.login-link-button {
+  justify-self: start;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ws-ink-2, #3A3A42);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.login-link-button:disabled { cursor: not-allowed; opacity: .55; }
 .signup-fields input,
 .signup-fields select {
   border-color: var(--ws-line-2, #DADDE3);

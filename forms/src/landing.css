@@ -88,13 +88,13 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
-  min-height: 43px;
-  padding: 0 17px;
+  min-height: 54px;
+  padding: 0 23px;
   border: 1px solid #b8ed6d;
   border-radius: 999px;
   background: #b8ed6d;
   color: #172018;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   text-decoration: none;
   transition: transform .16s, background .16s;
@@ -106,9 +106,9 @@
 }
 
 .landing-cta-small {
-  min-height: 32px;
-  padding: 0 13px;
-  font-size: 10px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 12px;
 }
 
 .landing-copy {
@@ -123,51 +123,34 @@
 .landing-copy h1 {
   margin: 0;
   color: #162019;
-  font-size: clamp(40px, 5.2vw, 64px);
+  font-size: clamp(48px, 7.2vw, 88px);
   font-weight: 600;
   letter-spacing: -.045em;
   line-height: .98;
-}
-
-.landing-description {
-  max-width: 520px;
-  margin: 14px auto 0;
-  color: #304033;
-  font-size: 13px;
-  line-height: 1.55;
 }
 
 .landing-actions {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 22px;
   margin-top: 20px;
 }
 
 .landing-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding: 0 8px;
   color: #1c2b20;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   text-decoration: none;
 }
 
 .landing-secondary:hover {
   text-decoration: underline;
-}
-
-.landing-reassurance {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin: 11px 0 0;
-  color: #334633;
-  font-size: 9px;
-}
-
-.landing-reassurance svg {
-  color: #386540;
 }
 
 .landing-preview {
@@ -336,9 +319,9 @@
   }
 
   .landing-cta-small {
-    min-height: 29px;
-    padding: 0 10px;
-    font-size: 9px;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 11px;
   }
 
   .landing-copy {
@@ -347,16 +330,11 @@
   }
 
   .landing-copy h1 {
-    font-size: clamp(39px, 10vw, 53px);
-  }
-
-  .landing-description {
-    max-width: 440px;
-    font-size: 12px;
+    font-size: clamp(42px, 11vw, 58px);
   }
 
   .landing-actions {
-    gap: 13px;
+    gap: 10px;
     flex-direction: column;
   }
 

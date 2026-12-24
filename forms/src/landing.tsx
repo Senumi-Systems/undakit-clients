@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ClipboardList, ShoppingBag } from 'lucide-react'
+import { ArrowRight, ClipboardList, ShoppingBag } from 'lucide-react'
 import './landing.css'
 
 const benefits = [
@@ -15,10 +15,8 @@ export default function Landing() {
       </header>
 
       <div className="landing-copy">
-        <h1>Get feedback.<br/>Take orders.</h1>
-        <p className="landing-description">Make a form to hear from customers. Set up a storefront where they can see what you sell and place an order.</p>
+        <h1>Take orders.<br/>Get feedback.</h1>
         <div className="landing-actions"><a className="landing-cta" href="/signup">Start free <ArrowRight size={17}/></a><a className="landing-secondary" href="/login">Sign in</a></div>
-        <p className="landing-reassurance"><Check size={15}/> Use Forms, Storefront, or both.</p>
       </div>
 
       <figure className="landing-preview">

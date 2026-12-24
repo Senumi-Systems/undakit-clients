@@ -21,10 +21,12 @@ function csrf(): string {
 
 const devStorefrontSitesKey = 'hoja-dev-storefront-sites-v1'
 let activeDevStorefrontSlug = ''
+let resolvedStorefrontTenantPrefix = ''
 
 export function sitePrefix(): string {
   const match = location.pathname.match(/^\/s\/([^/]+)/)
   if (match) return `/s/${match[1]}`
+  if (resolvedStorefrontTenantPrefix) return resolvedStorefrontTenantPrefix
   if (import.meta.env.DEV && activeDevStorefrontSlug) {
     try {
       const sites = JSON.parse(localStorage.getItem(devStorefrontSitesKey) || '{}') as Record<string, string>
@@ -32,6 +34,18 @@ export function sitePrefix(): string {
     } catch { return '' }
   }
   return ''
+}
+
+/** Scope API calls from a short storefront hostname to its resolved tenant. */
+export function setResolvedStorefrontTenant(tenantId: string): void {
+  const id = tenantId.trim()
+  resolvedStorefrontTenantPrefix = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(id) ? `/s/${encodeURIComponent(id)}` : ''
+}
+
+export function currentTenantID(): string {
+  const match = sitePrefix().match(/^\/s\/([^/]+)/)
+  if (!match) return ''
+  try { return decodeURIComponent(match[1]) } catch { return '' }
 }
 
 /** Tenant path for local storefront links, including unscoped dev workspaces

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CakeSlice, Check, Cookie, Milk, Package, ShoppingBag } from 'lucide-react'
 import { storefrontImageUrl } from './storefront-files'
-import { sitePrefix, storefrontTenantPrefix, useDevStorefrontTenant } from './engine'
+import { setResolvedStorefrontTenant, sitePrefix, storefrontTenantPrefix, useDevStorefrontTenant } from './engine'
 import { readPublishedStorefront } from './storefront-records'
 import { storefrontSlugFromHostname } from './storefront-domain'
 import './storefront.css'
@@ -43,7 +43,7 @@ export default function HojaStorefront({ previewStore }: { previewStore?: Storef
     }
     const path = storefrontPath()
     const shopPath = path.startsWith('/shop/')
-    const requestedSlug = shopPath ? path.split('/')[2] : storefrontSlugFromHostname(location.hostname)
+    let requestedSlug = shopPath ? path.split('/')[2] : storefrontSlugFromHostname(location.hostname)
     const hasWorkspaceTenant = shopPath ? Boolean(sitePrefix()) || (import.meta.env.DEV && useDevStorefrontTenant(requestedSlug)) : false
     if (shopPath && !hasWorkspaceTenant) {
       setMessage('This local storefront has not been linked to a workspace yet.')
@@ -51,7 +51,15 @@ export default function HojaStorefront({ previewStore }: { previewStore?: Storef
     }
     if (!requestedSlug && !(import.meta.env.DEV && path === '/storefront')) { setMessage('This storefront address is not available.'); return }
     let active = true
-    readPublishedStorefront().then(({ settings, products, flows }) => {
+    const resolveAndLoad = async () => {
+      if (!shopPath && requestedSlug && !import.meta.env.DEV) {
+        const response = await fetch(`/api/public/storefronts/resolve?hostname=${encodeURIComponent(location.hostname)}`, { headers: { Accept: 'application/json' } })
+        const resolution = await response.json().catch(() => ({})) as { tenant_id?: string; slug?: string; message?: string }
+        if (!response.ok || !resolution.tenant_id || !resolution.slug) throw new Error(resolution.message || 'This storefront address is not available.')
+        if (resolution.slug !== requestedSlug) throw new Error('This storefront address is not available.')
+        setResolvedStorefrontTenant(resolution.tenant_id)
+      }
+      const { settings, products, flows } = await readPublishedStorefront()
       if (requestedSlug && settings.storefront_slug !== requestedSlug) {
         setMessage('This storefront address is not available.')
         return
@@ -70,7 +78,8 @@ export default function HojaStorefront({ previewStore }: { previewStore?: Storef
       if (!active) return
       setActiveFlow(loadedFlows.find((item) => item.type === 'product_order')?.id || loadedFlows[0]?.id || '')
       setStore(loaded)
-    }).catch((error: unknown) => { if (active) setMessage(error instanceof Error ? error.message : 'We could not open this storefront.') })
+    }
+    void resolveAndLoad().catch((error: unknown) => { if (active) setMessage(error instanceof Error ? error.message : 'We could not open this storefront.') })
     return () => { active = false }
   }, [previewStore])
 

@@ -25,7 +25,6 @@ export default function Landing() {
       <figure className="landing-preview">
         <img src="/hoja-workspace-preview.png" alt="Hoja Forms workspace with customer feedback and onboarding form templates" />
       </figure>
-      <img className="landing-hills" src="/hoja-hills.svg" alt="" aria-hidden="true" />
     </section>
 
     <section className="landing-products" aria-labelledby="landing-products-heading">

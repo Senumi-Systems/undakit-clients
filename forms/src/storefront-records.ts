@@ -5,6 +5,7 @@ export type StorefrontRecord = { name: string; [field: string]: unknown }
 const settingsType = 'Storefront Settings'
 const productType = 'Storefront Product'
 const flowType = 'Customer Flow'
+const checkoutAttemptType = 'Checkout Attempt'
 
 const field = (fieldname: string, fieldtype: string, label: string, extra: Record<string, unknown> = {}) => ({ fieldname, fieldtype, label, ...extra })
 const normalizeJson = (value: unknown): unknown => {
@@ -26,9 +27,13 @@ const sameFlowDefinition = (record: StorefrontRecord, flow: { type: string; titl
 
 const storefrontDocTypes = [
   {
+    name: 'Payment Account', module: 'POS', title_field: 'account_name', search_fields: 'account_name, number',
+    fields: [field('account_name', 'Data', 'Account Name', { reqd: true, unique: true, search_index: true, in_list_view: true }), field('account_type', 'Select', 'Account Type', { options: 'Till\nPaybill\nBank\nOther', reqd: true, in_list_view: true }), field('number', 'Data', 'Number', { description: 'Till or Paybill customers pay to.', reqd: true, in_list_view: true }), field('account_reference', 'Data', 'Account Reference', { description: 'Account number customers enter for a Paybill.' }), field('currency', 'Data', 'Currency', { default: 'KES', reqd: true }), field('enabled', 'Check', 'Enabled', { default: '1', in_list_view: true })],
+  },
+  {
     name: settingsType, module: 'Small Business', title_field: 'business_name', sort_field: 'modified', sort_order: 'DESC',
     public_access: { enabled: true, list: true, read: true, fields: ['business_name', 'storefront_slug', 'business_kind', 'logo', 'brand_color', 'hero_eyebrow', 'hero_title', 'hero_description', 'hero_action', 'catalogue_eyebrow', 'catalogue_title', 'bag_title', 'checkout_title', 'contact_phone', 'contact_email', 'public_policies'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'modified', sort_order: 'DESC', max_limit: 1, cache_max_age: 60 },
-    fields: [field('business_name', 'Data', 'Business Name', { reqd: true, in_list_view: true }), field('storefront_slug', 'Data', 'Storefront Slug', { reqd: true, unique: true }), field('business_kind', 'Select', 'Business Type', { options: 'dairy\nbakery\ngeneral', reqd: true, default: 'general' }), field('logo', 'Attach Image', 'Storefront Logo'), field('brand_color', 'Data', 'Brand Colour'), field('hero_eyebrow', 'Data', 'Storefront Header Eyebrow'), field('hero_title', 'Data', 'Storefront Header Title'), field('hero_description', 'Text', 'Storefront Header Description'), field('hero_action', 'Data', 'Storefront Header Action'), field('catalogue_eyebrow', 'Data', 'Catalogue Eyebrow'), field('catalogue_title', 'Data', 'Catalogue Title'), field('bag_title', 'Data', 'Bag Title'), field('checkout_title', 'Data', 'Checkout Title'), field('contact_phone', 'Data', 'Public Contact Phone'), field('contact_email', 'Data', 'Public Contact Email'), field('public_policies', 'Text', 'Public Policies'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
+    fields: [field('business_name', 'Data', 'Business Name', { reqd: true, in_list_view: true }), field('storefront_slug', 'Data', 'Storefront Slug', { reqd: true, unique: true }), field('business_kind', 'Select', 'Business Type', { options: 'dairy\nbakery\ngeneral', reqd: true, default: 'general' }), field('logo', 'Attach Image', 'Storefront Logo'), field('brand_color', 'Data', 'Brand Colour'), field('hero_eyebrow', 'Data', 'Storefront Header Eyebrow'), field('hero_title', 'Data', 'Storefront Header Title'), field('hero_description', 'Text', 'Storefront Header Description'), field('hero_action', 'Data', 'Storefront Header Action'), field('catalogue_eyebrow', 'Data', 'Catalogue Eyebrow'), field('catalogue_title', 'Data', 'Catalogue Title'), field('bag_title', 'Data', 'Bag Title'), field('checkout_title', 'Data', 'Checkout Title'), field('contact_phone', 'Data', 'Public Contact Phone'), field('contact_email', 'Data', 'Public Contact Email'), field('public_policies', 'Text', 'Public Policies'), field('payment_account_id', 'Data', 'Private Payment Account'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
   },
   {
     name: productType, module: 'Small Business', title_field: 'product_name', sort_field: 'sort_order', sort_order: 'ASC',
@@ -41,9 +46,14 @@ const storefrontDocTypes = [
     fields: [field('flow_id', 'Data', 'Stable Flow ID', { reqd: true }), field('flow_version', 'Int', 'Flow Version', { reqd: true, default: '1' }), field('flow_type', 'Select', 'Flow Type', { options: 'product_order\ncustom_request\nbooking\nregistration\nservice_request', reqd: true }), field('title', 'Data', 'Customer Flow Title', { reqd: true, in_list_view: true }), field('description', 'Text', 'Customer Flow Description'), field('fields_json', 'JSON', 'Published Field Definitions', { reqd: true }), field('confirmation', 'Text', 'Customer Confirmation Content'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
   },
   {
+    name: checkoutAttemptType, module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
+    public_access: { enabled: true, allow_create: true, fields: ['name'], create_fields: ['flow_id', 'flow_version', 'cart_json', 'customer_answers_json'] },
+    fields: [field('reference', 'Data', 'Checkout Reference', { unique: true }), field('flow_id', 'Data', 'Customer Flow', { reqd: true }), field('flow_version', 'Int', 'Flow Version', { reqd: true }), field('cart_json', 'JSON', 'Submitted Cart', { reqd: true }), field('customer_answers_json', 'JSON', 'Customer Details', { reqd: true }), field('items_json', 'JSON', 'Priced Items'), field('amount', 'Currency', 'Amount'), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name'), field('contact_phone', 'Data', 'Contact Phone'), field('fulfilment_method', 'Data', 'Fulfilment Method'), field('fulfilment_address', 'Text', 'Fulfilment Address'), field('payment_method_id', 'Data', 'Receiving Method'), field('payment_purpose', 'Data', 'Payment Purpose'), field('payment_status', 'Select', 'Payment Status', { options: 'Awaiting Payment\nPaid\nPayment Failed\nPayment Cancelled\nPayment Expired', default: 'Awaiting Payment', in_list_view: true }), field('sales_order_id', 'Data', 'Sales Order'), field('status', 'Data', 'Status', { default: 'Awaiting Payment' })],
+  },
+  {
     name: 'Sales Order', module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
-    public_access: { enabled: true, allow_create: true, fields: ['reference'], create_fields: ['reference', 'flow_id', 'flow_version', 'cart_json', 'customer_answers_json', 'items_json', 'total'] },
-    fields: [field('reference', 'Data', 'Order Reference', { reqd: true, unique: true, in_list_view: true }), field('source_record', 'Data', 'Source Record'), field('flow_id', 'Data', 'Customer Flow'), field('flow_version', 'Int', 'Flow Version'), field('cart_json', 'JSON', 'Submitted Cart'), field('customer_answers_json', 'JSON', 'Customer Details'), field('items_json', 'JSON', 'Purchased Items', { reqd: true }), field('total', 'Currency', 'Total', { reqd: true, in_list_view: true }), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name', { in_list_view: true }), field('contact_phone', 'Data', 'Contact Phone'), field('fulfilment_method', 'Select', 'Fulfilment Method', { options: 'Pickup\nDelivery', in_list_view: true }), field('fulfilment_address', 'Text', 'Delivery Address'), field('payment_status', 'Select', 'Payment Status', { options: 'Pending\nSucceeded\nFailed\nRefunded', default: 'Pending', in_list_view: true }), field('assignee', 'Data', 'Assignee'), field('evidence', 'Text', 'Evidence'), field('status', 'Data', 'Status', { default: 'Draft', in_list_view: true })],
+    public_access: { enabled: true, allow_create: false, fields: ['reference'], create_fields: [] },
+    fields: [field('reference', 'Data', 'Order Reference', { reqd: true, unique: true, in_list_view: true }), field('checkout_attempt_id', 'Data', 'Checkout Attempt', { unique: true }), field('source_record', 'Data', 'Source Record'), field('flow_id', 'Data', 'Customer Flow'), field('flow_version', 'Int', 'Flow Version'), field('cart_json', 'JSON', 'Submitted Cart'), field('customer_answers_json', 'JSON', 'Customer Details'), field('items_json', 'JSON', 'Purchased Items', { reqd: true }), field('total', 'Currency', 'Total', { reqd: true, in_list_view: true }), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name', { in_list_view: true }), field('contact_phone', 'Data', 'Contact Phone'), field('fulfilment_method', 'Select', 'Fulfilment Method', { options: 'Pickup\nDelivery', in_list_view: true }), field('fulfilment_address', 'Text', 'Delivery Address'), field('payment_status', 'Select', 'Payment Status', { options: 'Pending\nSucceeded\nFailed\nRefunded', default: 'Succeeded', in_list_view: true }), field('assignee', 'Data', 'Assignee'), field('evidence', 'Text', 'Evidence'), field('status', 'Data', 'Status', { default: 'Submitted', in_list_view: true })],
   },
   {
     name: 'Customer Request', module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
@@ -63,10 +73,96 @@ export async function ensureStorefrontDocTypes(): Promise<void> {
   }
   await engine.ensureLifecycleScript({ name: 'storefront_sales_order_before_insert_v1', script_type: 'doc_event', doctype: 'Sales Order', event: 'before_insert', priority: 10, timeout_ms: 5000, script: salesOrderBeforeInsert })
   await engine.ensureLifecycleScript({ name: 'storefront_customer_request_before_insert_v1', script_type: 'doc_event', doctype: 'Customer Request', event: 'before_insert', priority: 10, timeout_ms: 5000, script: customerRequestBeforeInsert })
+  await engine.ensureLifecycleScript({ name: 'storefront_checkout_attempt_before_insert_v1', script_type: 'doc_event', doctype: checkoutAttemptType, event: 'before_insert', priority: 10, timeout_ms: 5000, script: checkoutAttemptBeforeInsert })
+  await engine.ensureLifecycleScript({ name: 'storefront_checkout_attempt_after_save_v1', script_type: 'doc_event', doctype: checkoutAttemptType, event: 'after_save', priority: 10, timeout_ms: 5000, script: checkoutAttemptAfterSave })
+  await engine.ensureStorefrontCheckoutView()
+  // Older checkouts may predate the order-on-submit hook, or their first order
+  // creation may have failed. Touch only unlinked attempts so the current
+  // after_save hook can create or recover their idempotent Sales Order.
+  for (let offset = 0; ; offset += 100) {
+    const attempts = await engine.listRecords<StorefrontRecord>(checkoutAttemptType, [], 100, offset, 'creation asc')
+    for (const attempt of attempts) {
+      if (attempt.sales_order_id) continue
+      await engine.updateRecord(checkoutAttemptType, attempt.name, { status: attempt.status || 'Awaiting Payment' })
+    }
+    if (attempts.length < 100) break
+  }
 }
+
+const checkoutAttemptBeforeInsert = `
+var doc = __undakit_event__.doc;
+var flows = undakit.getList("Customer Flow", { filters: { flow_id: doc.flow_id, status: "published" }, orderBy: "name asc", limit: 100 });
+var flow = flows.find(function (item) { return Number(item.flow_version) === Number(doc.flow_version) && item.flow_type === "product_order"; });
+if (!flow) throw new Error("This product order flow is no longer available.");
+var fields = typeof flow.fields_json === "string" ? JSON.parse(flow.fields_json) : flow.fields_json;
+var answers = doc.customer_answers_json;
+if (typeof answers === "string") answers = JSON.parse(answers);
+if (!answers || typeof answers !== "object" || Array.isArray(answers)) throw new Error("Customer details are invalid.");
+var declared = {}; for (var f = 0; f < fields.length; f++) declared[fields[f].id] = fields[f];
+for (var key in answers) if (!declared[key]) throw new Error("An undeclared customer answer was submitted.");
+for (var i = 0; i < fields.length; i++) { var field = fields[i]; var value = answers[field.id]; var visible = !field.visible_when || String(answers[field.visible_when.field_id] || "") === String(field.visible_when.equals); if (!visible) { delete answers[field.id]; continue; } if (field.required && (value === undefined || value === null || String(value).trim() === "")) throw new Error("Complete all required customer details."); if (value !== undefined && value !== null && value !== "" && (typeof value !== "string" || value.length > 4000)) throw new Error("A customer answer is too long or invalid."); if (field.type === "select" && value && !field.options.includes(value)) throw new Error("Choose an available answer."); }
+var settings = undakit.getList("Storefront Settings", { filters: { status: "published" }, orderBy: "name asc", limit: 10 })[0];
+if (!settings || !settings.payment_account_id) throw new Error("This store is not ready to accept payments.");
+var cart = doc.cart_json; if (typeof cart === "string") cart = JSON.parse(cart);
+if (!Array.isArray(cart) || cart.length < 1 || cart.length > 50) throw new Error("Your bag is empty or invalid.");
+var products = undakit.getList("Storefront Product", { filters: { status: "published" }, orderBy: "name asc", limit: 100 }); var snapshot = []; var total = 0;
+for (var n = 0; n < cart.length; n++) { var line = cart[n]; var quantity = Number(line.quantity); if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new Error("Product quantity is invalid."); var product = products.find(function (item) { return item.product_id === line.product_id; }); if (!product || !(product.available === true || Number(product.available) === 1)) throw new Error("A selected product is unavailable."); var packs = typeof product.pack_sizes_json === "string" ? JSON.parse(product.pack_sizes_json) : product.pack_sizes_json; var pack = Array.isArray(packs) ? packs.find(function (item) { return item.id === line.pack_size_id && item.available === true; }) : null; var price = pack ? Number(pack.price) : NaN; if (!pack || !Number.isFinite(price) || price <= 0) throw new Error("A selected pack size is unavailable."); var lineTotal = Math.round(price * quantity * 100) / 100; snapshot.push({ product_id: product.product_id, name: product.product_name, pack_size_id: pack.id, pack_label: pack.label, quantity: quantity, unit_price: price, line_total: lineTotal }); total = Math.round((total + lineTotal) * 100) / 100; }
+// Older published flows store the phone question as a text field (often
+// contact_phone), while newer flows may declare the phone field type.
+// Resolve the contact from the published field definition, so checkout does
+// not depend on one specific editor-generated id.
+var phoneField = fields.find(function (field) { return field.type === "phone" || ["contact_phone", "phone", "customer_phone", "mobile", "mobile_number", "telephone"].includes(String(field.id || "").toLowerCase()) || /phone|mobile|telephone/i.test(String(field.label || "")); });
+var contact = phoneField ? String(answers[phoneField.id] || "").trim() : "";
+if (!contact) throw new Error("Enter a phone number for payment.");
+var nameField = fields.find(function (field) { return field.id === "contact_name" || /^(your )?name$/i.test(String(field.label || "")) || /customer name/i.test(String(field.label || "")); });
+var methodField = fields.find(function (field) { return field.id === "delivery_method" && field.type === "select" && Array.isArray(field.options) && field.options.includes("Pickup") && field.options.includes("Delivery"); });
+var addressField = fields.find(function (field) { return field.id === "address"; });
+var method = methodField ? String(answers[methodField.id] || "") : ""; if (method !== "Pickup" && method !== "Delivery") method = "";
+doc.items_json = JSON.stringify(snapshot); doc.customer_answers_json = JSON.stringify(answers); doc.amount = total; doc.currency = "KES"; doc.contact_name = nameField ? String(answers[nameField.id] || "").trim() : ""; doc.contact_phone = contact; doc.fulfilment_method = method; doc.fulfilment_address = method === "Delivery" && addressField ? String(answers[addressField.id] || "").trim() : ""; doc.payment_method_id = settings.payment_account_id; doc.payment_purpose = "Storefront order"; doc.payment_status = "Awaiting Payment"; doc.status = "Awaiting Payment"; doc.reference = "CHK-" + doc.name;
+return { doc: doc };
+`
+
+const checkoutAttemptAfterSave = `
+var doc = __undakit_event__.doc;
+var existing = undakit.getList("Sales Order", { filters: { checkout_attempt_id: doc.name }, orderBy: "name asc", limit: 1 });
+var paymentState = doc.payment_status === "Paid" ? "Succeeded" : (doc.payment_status === "Payment Failed" || doc.payment_status === "Payment Cancelled" || doc.payment_status === "Payment Expired") ? "Failed" : "Pending";
+var order = existing.length ? existing[0] : null;
+if (order) {
+  if (order.payment_status !== paymentState) {
+    undakit.saveDoc("Sales Order", { name: order.name, payment_status: paymentState });
+  }
+  if (doc.sales_order_id !== order.name) {
+    undakit.saveDoc("Checkout Attempt", { name: doc.name, sales_order_id: order.name });
+  }
+  return { doc: doc };
+}
+try {
+  order = undakit.createDoc("Sales Order", { reference: "ORD-" + doc.name, checkout_attempt_id: doc.name, source_record: doc.name, flow_id: doc.flow_id, flow_version: doc.flow_version, cart_json: doc.cart_json, customer_answers_json: doc.customer_answers_json, items_json: doc.items_json, total: doc.amount, currency: doc.currency, contact_name: doc.contact_name || "", contact_phone: doc.contact_phone || "", fulfilment_method: doc.fulfilment_method || "", fulfilment_address: doc.fulfilment_address || "", payment_status: paymentState, status: "Submitted" });
+} catch (error) {
+  var raced = undakit.getList("Sales Order", { filters: { checkout_attempt_id: doc.name }, orderBy: "name asc", limit: 1 });
+  if (!raced.length) throw error;
+  order = raced[0];
+}
+if (order && order.name && doc.sales_order_id !== order.name) {
+  undakit.saveDoc("Checkout Attempt", { name: doc.name, sales_order_id: order.name });
+}
+return { doc: doc };
+`
 
 const salesOrderBeforeInsert = `
 var doc = __undakit_event__.doc;
+if (doc.checkout_attempt_id) {
+  var attempt = undakit.getDoc("Checkout Attempt", doc.checkout_attempt_id);
+  if (!attempt) throw new Error("A valid checkout is required to create this order.");
+  doc.source_record = attempt.name; doc.flow_id = attempt.flow_id; doc.flow_version = attempt.flow_version;
+  doc.cart_json = attempt.cart_json; doc.customer_answers_json = attempt.customer_answers_json;
+  doc.items_json = attempt.items_json; doc.total = attempt.amount; doc.currency = attempt.currency || "KES";
+  doc.contact_name = attempt.contact_name; doc.contact_phone = attempt.contact_phone; doc.fulfilment_method = attempt.fulfilment_method; doc.fulfilment_address = attempt.fulfilment_address;
+  doc.payment_status = attempt.payment_status === "Paid" ? "Succeeded" : (attempt.payment_status === "Payment Failed" || attempt.payment_status === "Payment Cancelled" || attempt.payment_status === "Payment Expired") ? "Failed" : "Pending";
+  doc.status = "Submitted";
+  doc.reference = "ORD-" + doc.name;
+  return { doc: doc };
+}
 var flows = undakit.getList("Customer Flow", { filters: { flow_id: doc.flow_id, status: "published" }, orderBy: "name asc", limit: 100 });
 var flow = flows.find(function (item) { return Number(item.flow_version) === Number(doc.flow_version) && item.flow_type === "product_order"; });
 if (!flow) throw new Error("This product order flow is no longer available.");
@@ -157,12 +253,14 @@ return { doc: doc };
 `
 
 export async function loadStorefrontRecords() {
-  const [settings, products, flows] = await Promise.all([
+  await ensureStorefrontDocTypes()
+  const [settings, products, flows, paymentAccounts] = await Promise.all([
     engine.listRecords<StorefrontRecord>(settingsType, [], 10),
     engine.listRecords<StorefrontRecord>(productType, [], 100),
     engine.listRecords<StorefrontRecord>(flowType, [], 100),
+    engine.listRecords<StorefrontRecord>('Payment Account', [], 100),
   ])
-  return { settings, products, flows }
+  return { settings, products, flows, paymentAccounts }
 }
 
 export async function publishStorefrontRecords(payload: Record<string, unknown> & {
@@ -172,10 +270,34 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
   primary_color: string
   hero: { eyebrow: string; title: string; description: string; action: string }
   copy: { catalogue_eyebrow: string; catalogue_title: string; bag_title: string; checkout_title: string }
+  payment: { method: 'bank' | 'till'; bank_name?: string; paybill?: string; account_number?: string; till_number?: string }
   products: Array<{ id: string; name: string; description: string; image?: string; available: boolean; packs: Array<{ id: string; label: string; price: string; available: boolean }> }>
   flows: Array<{ id: string; type: string; title: string; description: string; confirmation: string; enabled: boolean; fields: unknown[] }>
-}): Promise<void> {
+}): Promise<string> {
   await ensureStorefrontDocTypes()
+  const payment = payload.payment
+  let paymentAccountID = ''
+  if (payment.method === 'bank') {
+    if (!payment.bank_name?.trim() || !payment.paybill?.trim() || !payment.account_number?.trim()) throw new Error('Choose a bank and enter the account number for its Paybill.')
+    const accountName = `Storefront · ${payload.business_name.trim()} · ${payment.bank_name.trim()}`
+    const existingAccounts = await engine.listRecords<StorefrontRecord>('Payment Account', [], 100)
+    const existing = existingAccounts.find((item) => item.name === payload.payment_account_id)
+    const fields = { account_name: accountName, account_type: 'Paybill', number: payment.paybill.trim(), account_reference: payment.account_number.trim(), currency: 'KES', enabled: 1 }
+    const saved = existing
+      ? await engine.updateRecord<StorefrontRecord>('Payment Account', existing.name, fields)
+      : await engine.createRecord<StorefrontRecord>('Payment Account', fields, `storefront-payment-${payload.slug}`)
+    paymentAccountID = saved.name
+  } else {
+    if (!payment.till_number?.trim()) throw new Error('Enter the Till number customers should pay.')
+    const accountName = `Storefront Till · ${payload.business_name.trim()}`
+    const existingAccounts = await engine.listRecords<StorefrontRecord>('Payment Account', [], 100)
+    const existing = existingAccounts.find((item) => item.name === payload.payment_account_id)
+    const fields = { account_name: accountName, account_type: 'Till', number: payment.till_number.trim(), account_reference: '', currency: 'KES', enabled: 1 }
+    const saved = existing
+      ? await engine.updateRecord<StorefrontRecord>('Payment Account', existing.name, fields)
+      : await engine.createRecord<StorefrontRecord>('Payment Account', fields, `storefront-payment-${payload.slug}`)
+    paymentAccountID = saved.name
+  }
   const existingSettings = await engine.listRecords<StorefrontRecord>(settingsType, [], 10)
   const current = existingSettings.find((record) => record.storefront_slug === payload.slug) || existingSettings[0]
   const settings = {
@@ -192,6 +314,7 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
     catalogue_title: payload.copy.catalogue_title,
     bag_title: payload.copy.bag_title,
     checkout_title: payload.copy.checkout_title,
+    payment_account_id: paymentAccountID,
     status: 'draft',
   }
   const profile = current
@@ -255,6 +378,7 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
     if (!created.name) throw new Error(`Engine did not return a record name for flow “${flow.title}”.`)
   }
   await engine.updateRecord(settingsType, profile.name, { ...settings, status: 'published' })
+  return paymentAccountID
 }
 
 export type PublicStorefrontRecord = {

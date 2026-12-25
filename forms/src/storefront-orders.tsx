@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, LoaderCircle, PackageCheck, Phone, RefreshCw, Search, ShoppingBag, X } from 'lucide-react'
-import { engine } from './engine'
+import { currentTenantID, engine } from './engine'
+import type { PaymentIntent } from './engine'
 import type { StorefrontRecord } from './storefront-records'
 
 type OrderStatus = 'Submitted' | 'Processing' | 'Ready' | 'Completed' | 'Cancelled'
@@ -11,6 +12,7 @@ type Order = StorefrontRecord & {
   customer_answers_json?: unknown; items_json?: unknown
 }
 type Flow = StorefrontRecord & { flow_id?: string; flow_version?: number; fields_json?: unknown }
+type StorefrontSettings = StorefrontRecord & { payment_account_id?: string }
 type OrderItem = { product_id?: string; name?: string; pack_label?: string; quantity?: number; unit_price?: number; line_total?: number }
 type Answers = Record<string, unknown>
 type Filter = 'all' | 'new' | 'active' | 'completed' | 'cancelled'
@@ -44,6 +46,32 @@ const dateLabel = (value: unknown) => {
   return Number.isNaN(date.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 const safeStatus = (value: string): OrderStatus => ['Submitted', 'Processing', 'Ready', 'Completed', 'Cancelled'].includes(value) ? value as OrderStatus : 'Submitted'
+const terminalPaymentStates = new Set(['confirmed', 'failed', 'cancelled', 'expired'])
+const paymentStateLabel = (state: string) => ({ created: 'Starting', submitting: 'Sending prompt', pending: 'Waiting for customer', unknown: 'Status not confirmed', confirmed: 'Payment verified', failed: 'Payment failed', cancelled: 'Prompt cancelled', expired: 'Prompt expired' }[state] || 'Status not confirmed')
+const normalizeKenyanPhone = (value: string) => {
+  let digits = value.trim().replace(/[^\d+]/g, '')
+  if (digits.startsWith('+')) digits = digits.slice(1)
+  if (digits.startsWith('0')) digits = `254${digits.slice(1)}`
+  else if (/^[17]\d{8}$/.test(digits)) digits = `254${digits}`
+  return /^254[17]\d{8}$/.test(digits) ? digits : ''
+}
+const paymentAttemptStorageKey = (orderName: string) => `hoja-order-payment:${currentTenantID()}:${orderName}`
+const readPaymentAttempt = (orderName: string): { id: string; state: string; key: string } | null => {
+  try {
+    const value = localStorage.getItem(paymentAttemptStorageKey(orderName))
+    if (!value) return null
+    const parsed = JSON.parse(value) as { id?: unknown; state?: unknown }
+    return typeof parsed.id === 'string' || typeof (parsed as { key?: unknown }).key === 'string'
+      ? { id: typeof parsed.id === 'string' ? parsed.id : '', state: typeof parsed.state === 'string' ? parsed.state : 'unknown', key: typeof (parsed as { key?: unknown }).key === 'string' ? String((parsed as { key: string }).key) : '' }
+      : null
+  } catch { return null }
+}
+const savePaymentAttempt = (orderName: string, intent: PaymentIntent) => {
+  try { localStorage.setItem(paymentAttemptStorageKey(orderName), JSON.stringify({ id: intent.id, state: intent.state })) } catch { /* Status remains available for this page session. */ }
+}
+const savePaymentRequestKey = (orderName: string, key: string) => {
+  try { localStorage.setItem(paymentAttemptStorageKey(orderName), JSON.stringify({ id: '', state: 'submitting', key })) } catch { /* Idempotency is still enforced for this page session. */ }
+}
 
 async function loadOrders(): Promise<Order[]> {
   const rows: Order[] = []
@@ -57,6 +85,7 @@ async function loadOrders(): Promise<Order[]> {
 export default function StorefrontOrders() {
   const [orders, setOrders] = useState<Order[]>([])
   const [flows, setFlows] = useState<Flow[]>([])
+  const [settings, setSettings] = useState<StorefrontSettings | null>(null)
   const [selectedName, setSelectedName] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -65,6 +94,10 @@ export default function StorefrontOrders() {
   const [error, setError] = useState('')
   const [savingName, setSavingName] = useState('')
   const [actionError, setActionError] = useState('')
+  const [paymentIntent, setPaymentIntent] = useState<PaymentIntent | null>(null)
+  const [paymentRequestKey, setPaymentRequestKey] = useState('')
+  const [paymentPhone, setPaymentPhone] = useState('')
+  const [paymentBusy, setPaymentBusy] = useState(false)
   const [page, setPage] = useState(0)
   const [sort, setSort] = useState<{ field: SortField; descending: boolean }>({ field: 'placed', descending: true })
 
@@ -72,12 +105,14 @@ export default function StorefrontOrders() {
     quiet ? setRefreshing(true) : setLoading(true)
     setError('')
     try {
-      const [nextOrders, nextFlows] = await Promise.all([
+      const [nextOrders, nextFlows, nextSettings] = await Promise.all([
         loadOrders(),
         engine.listRecords<Flow>('Customer Flow', [['status', '=', 'published']], 100),
+        engine.listRecords<StorefrontSettings>('Storefront Settings', [], 10),
       ])
       setOrders(nextOrders)
       setFlows(nextFlows)
+      setSettings(nextSettings.find((item) => item.storefront_slug) || nextSettings[0] || null)
       setSelectedName((current) => current && nextOrders.some((order) => order.name === current) ? current : '')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Orders could not be loaded. Try again.')
@@ -135,6 +170,13 @@ export default function StorefrontOrders() {
   useEffect(() => { if (page >= totalPages) setPage(Math.max(0, totalPages - 1)) }, [page, totalPages])
 
   const selected = orders.find((order) => order.name === selectedName)
+  useEffect(() => {
+    if (!selected) { setPaymentIntent(null); setPaymentPhone(''); setPaymentRequestKey(''); return }
+    setPaymentPhone(selected.contact_phone || '')
+    const attempt = readPaymentAttempt(selected.name)
+    setPaymentRequestKey(attempt?.key || '')
+    setPaymentIntent(attempt?.id ? { id: attempt.id, state: attempt.state, provider: 'daraja', amount: String(selected.total || ''), currency: String(selected.currency || 'KES'), contact: selected.contact_phone, source_doctype: 'Sales Order', source_id: selected.name } : null)
+  }, [selected?.name])
   const selectedItems = selected ? asItems(selected.items_json) : []
   const selectedAnswers = selected ? asObject(selected.customer_answers_json) : {}
   const selectedFlow = selected ? flows.find((flow) => flow.flow_id === selected.flow_id && Number(flow.flow_version) === Number(selected.flow_version)) : undefined
@@ -152,6 +194,63 @@ export default function StorefrontOrders() {
       setOrders((current) => current.map((item) => item.name === order.name ? { ...item, status: previousStatus } : item))
       setActionError(cause instanceof Error ? cause.message : 'Order status could not be updated. Try again.')
     } finally { setSavingName('') }
+  }
+
+  const checkPayment = async (intentID: string, poll = false) => {
+    setPaymentBusy(true); setActionError('')
+    try {
+      let latest = await engine.getPayment(intentID)
+      setPaymentIntent(latest)
+      if (selected) savePaymentAttempt(selected.name, latest)
+      // The POST response is never treated as payment confirmation. The Engine
+      // GET reconciles against provider state and is the source for this UI.
+      const deadline = Date.now() + (poll ? 45_000 : 0)
+      while (poll && ['created', 'submitting', 'pending'].includes(latest.state) && Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 2500))
+        latest = await engine.getPayment(intentID)
+        setPaymentIntent(latest)
+        if (selected) savePaymentAttempt(selected.name, latest)
+      }
+      if (latest.state === 'confirmed' && selected && selected.payment_status !== 'Paid') {
+        const updated = await engine.updateRecord<Order>('Sales Order', selected.name, { payment_status: 'Paid' })
+        setOrders((current) => current.map((item) => item.name === selected.name ? { ...item, ...updated, payment_status: 'Paid' } : item))
+      }
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Payment status could not be checked. Try again.')
+    } finally { setPaymentBusy(false) }
+  }
+
+  const sendPaymentPrompt = async (order: Order) => {
+    if (safeStatus(String(order.status || 'Submitted')) === 'Cancelled') { setActionError('Cancelled orders cannot receive an M-Pesa prompt.'); return }
+    const accountID = String(settings?.payment_account_id || '').trim()
+    const contact = normalizeKenyanPhone(paymentPhone)
+    const amount = Number(order.total)
+    const currency = String(order.currency || 'KES').toUpperCase()
+    if (!accountID) { setActionError('Set a payment account in Storefront setup before sending an M-Pesa prompt.'); return }
+    if (!contact) { setActionError('Enter a valid Kenyan mobile number, such as 0712 345 678.'); return }
+    if (currency !== 'KES' || !Number.isSafeInteger(amount) || amount <= 0) { setActionError('M-Pesa prompts require a whole-number amount in KES.'); return }
+    if (paymentIntent && !terminalPaymentStates.has(paymentIntent.state)) { setActionError('Check the existing payment prompt before sending another.'); return }
+    setPaymentBusy(true); setActionError('')
+    try {
+      const accounts = await engine.listRecords<StorefrontRecord>('Payment Account', [['name', '=', accountID]], 1)
+      const account = accounts.find((item) => item.name === accountID)
+      if (!account || !['1', 'true'].includes(String(account.enabled).toLowerCase())) {
+        throw new Error('The saved Storefront payment account is missing or disabled. Update the payment account in Storefront setup before sending a prompt.')
+      }
+      const saved = readPaymentAttempt(order.name)
+      const key = paymentRequestKey || saved?.key || `storefront-order-${order.name}-${crypto.randomUUID()}`
+      setPaymentRequestKey(key)
+      savePaymentRequestKey(order.name, key)
+      const intent = await engine.requestPayment({ amount: String(amount), currency, contact, source_doctype: 'Sales Order', source_id: order.name, payment_method_id: accountID, purpose: `Storefront order ${order.reference || order.name}` }, key)
+      // Keep the intent ID so refreshes and retries check the same provider
+      // request instead of silently creating a duplicate prompt.
+      setPaymentIntent(intent)
+      setPaymentRequestKey('')
+      savePaymentAttempt(order.name, intent)
+      await checkPayment(intent.id, true)
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'The M-Pesa prompt could not be started. Check the order before retrying.')
+    } finally { setPaymentBusy(false) }
   }
 
   const filterOptions: Array<{ id: Filter; label: string; count: number }> = [
@@ -185,7 +284,12 @@ export default function StorefrontOrders() {
         <aside className="store-orders-detail-aside">
           <section className="store-orders-detail-section"><h3>Customer</h3><p className="store-orders-customer-name">{selected.contact_name || String(selectedAnswers.contact_name || 'Customer')}</p>{selected.contact_phone && <a className="store-orders-phone" href={`tel:${encodeURIComponent(selected.contact_phone)}`}><Phone size={14}/>{selected.contact_phone}</a>}</section>
           <section className="store-orders-detail-section"><h3>Fulfilment</h3><p>{selected.fulfilment_method || 'Not specified'}</p>{selected.fulfilment_address && <p className="store-orders-muted">{selected.fulfilment_address}</p>}</section>
-          <section className="store-orders-detail-section"><h3>Payment</h3><span className="store-order-status is-new">{selected.payment_status || 'Pending'}</span><p className="store-orders-muted">Payment is recorded separately from order progress.</p></section>
+          <section className="store-orders-detail-section"><h3>Payment</h3><span className={`store-order-status ${paymentIntent?.state === 'confirmed' || selected.payment_status === 'Paid' ? 'is-completed' : paymentIntent?.state === 'failed' ? 'is-cancelled' : 'is-new'}`}>{selected.payment_status === 'Paid' ? 'Paid' : paymentIntent ? paymentStateLabel(paymentIntent.state) : selected.payment_status || 'Unpaid'}</span>
+            <p className="store-orders-muted">{paymentIntent?.provider_reference ? `M-Pesa reference ${paymentIntent.provider_reference}. ` : ''}{paymentIntent?.failure_reason || 'A payment is marked paid only after Engine verifies the provider result.'}</p>
+            {selected.payment_status !== 'Paid' && <div className="store-orders-payment-action">
+              {paymentIntent?.state === 'confirmed' ? <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <Check size={15}/>} Record verified payment</button> : !paymentIntent || terminalPaymentStates.has(paymentIntent.state) ? <><label htmlFor="store-order-payment-phone">Customer M-Pesa number</label><input id="store-order-payment-phone" type="tel" autoComplete="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" disabled={paymentBusy}/><button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void sendPaymentPrompt(selected)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <Phone size={15}/>} Send M-Pesa prompt</button></> : <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id, true)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <RefreshCw size={15}/>} Check payment status</button>}
+            </div>}
+          </section>
           <section className="store-orders-detail-section store-orders-actions"><h3>Next step</h3>{action ? <button type="button" className="store-orders-primary-action" disabled={savingName === selected.name} onClick={() => void updateStatus(selected, action.next)}>{savingName === selected.name ? <LoaderCircle size={15} className="store-orders-spin"/> : <action.icon size={15}/>} {savingName === selected.name ? 'Saving…' : action.label}</button> : <p className="store-orders-muted">This order is {status.toLocaleLowerCase()}.</p>}{status !== 'Cancelled' && status !== 'Completed' && <button type="button" className="store-orders-cancel-action" disabled={savingName === selected.name} onClick={() => void updateStatus(selected, 'Cancelled')}><X size={14}/> Cancel order</button>}<label className="store-orders-status-label" htmlFor="store-order-status">Set status</label><select id="store-order-status" value={status} disabled={savingName === selected.name} onChange={(event) => void updateStatus(selected, event.target.value as OrderStatus)}><option value="Submitted">New</option><option value="Processing">In progress</option><option value="Ready">Ready</option><option value="Completed">Completed</option><option value="Cancelled">Cancelled</option></select></section>
         </aside>
       </div>

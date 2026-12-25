@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CakeSlice, Check, Cookie, Milk, Package, ShoppingBag } from 'lucide-react'
 import { storefrontImageUrl } from './storefront-files'
-import { setResolvedStorefrontTenant, sitePrefix, storefrontTenantPrefix, useDevStorefrontTenant } from './engine'
+import { engine, setResolvedStorefrontTenant, sitePrefix, storefrontTenantPrefix, useDevStorefrontTenant } from './engine'
 import { readPublishedStorefront } from './storefront-records'
 import { storefrontSlugFromHostname } from './storefront-domain'
 import './storefront.css'
@@ -24,6 +24,9 @@ export default function HojaStorefront({ previewStore }: { previewStore?: Storef
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [reference, setReference] = useState('')
+  const [checkoutCapability, setCheckoutCapability] = useState('')
+  const [checkoutState, setCheckoutState] = useState('')
+  const [checkoutReference, setCheckoutReference] = useState('')
   const [productQuery, setProductQuery] = useState('')
   const [sortOrder, setSortOrder] = useState<'featured'|'name'|'price'>('featured')
   const [availabilityFilter, setAvailabilityFilter] = useState<'available'|'all'>('available')
@@ -127,21 +130,47 @@ export default function HojaStorefront({ previewStore }: { previewStore?: Storef
       // execute. These placeholders only satisfy that first pass; the active
       // tenant lifecycle script replaces them from the flow and catalogue.
       const payload = flow.type === 'product_order'
-        ? { reference: `PENDING-${idempotencyKey.current}`, flow_id: flow.id, flow_version: flow.version, cart_json: lines, customer_answers_json: submittedValues, items_json: [{ pending: true }], total: 0 }
+        ? { flow_id: flow.id, flow_version: flow.version, cart_json: lines, customer_answers_json: submittedValues }
         : { reference: `PENDING-${idempotencyKey.current}`, flow_id: flow.id, flow_version: flow.version, request_data_json: submittedValues }
-      const doctype = flow.type === 'product_order' ? 'Sales Order' : 'Customer Request'
+      const doctype = flow.type === 'product_order' ? 'Checkout Attempt' : 'Customer Request'
       const response = await fetch(`${sitePrefix()}/api/v1/public/resource/${encodeURIComponent(doctype)}`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey.current }, body: JSON.stringify(payload) })
-      const result = await response.json() as { data?: { reference?: string }; reference?: string; error?: string | { message?: string } }
+      const result = await response.json() as { data?: { reference?: string; name?: string }; reference?: string; name?: string; error?: string | { message?: string } }
+      const sourceID = result.data?.name || result.name
       const reference = result.data?.reference || result.reference
       const errorMessage = typeof result.error === 'string' ? result.error : result.error?.message
       if (!response.ok) throw new Error(errorMessage || 'We could not send this. Please try again.')
+      if (flow.type === 'product_order') {
+        if (!sourceID) throw new Error('We could not start checkout. Please try again.')
+        setCheckoutReference(reference || `CHK-${sourceID}`)
+        const started = await engine.startPublicCheckout({ route: '/storefront-checkout', component_id: 'checkout', action_id: 'pay', source_id: sourceID })
+        setCheckoutCapability(started.capability)
+        setCheckoutState(started.state)
+        for (let attempt = 0; attempt < 45; attempt++) {
+          const state = await engine.getPublicCheckoutStatus(started.capability)
+          setCheckoutState(state)
+          if (['confirmed', 'failed', 'cancelled', 'expired'].includes(state)) break
+          await new Promise((resolve) => window.setTimeout(resolve, 2000))
+        }
+        return
+      }
       if (!reference?.trim()) throw new Error('We could not confirm that your order was saved. Please retry or contact the business.')
       setReference(reference)
     } catch (error) { setMessage(error instanceof Error ? error.message : 'We could not send this. Please try again.') }
     finally { setBusy(false) }
   }
 
+  const checkPaymentStatus = async () => {
+    if (!checkoutCapability) return
+    setBusy(true); setMessage('')
+    try { setCheckoutState(await engine.getPublicCheckoutStatus(checkoutCapability)) }
+    catch (error) { setMessage(error instanceof Error ? error.message : 'Payment status could not be checked.') }
+    finally { setBusy(false) }
+  }
+
   if (!store) return <main className="hoja-page" style={{ '--hoja-brand': '#0F0F12' } as React.CSSProperties}><section className="hoja-alert" role="status">{message || 'Opening this storefront…'}</section></main>
+  if (checkoutState === 'confirmed') return <main className="hoja-page" style={{ '--hoja-brand': store.primary_color || '#0F0F12' } as React.CSSProperties}><section className="hoja-confirm"><span><Check size={22}/></span><p className="eyebrow">PAYMENT CONFIRMED</p><h1>Your order is being prepared.</h1><p>Your payment was confirmed. The store has received your order and will follow up using the contact details you provided.</p>{checkoutReference && <p className="hoja-reference">Checkout reference: <b>{checkoutReference}</b></p>}<a className="primary" href={backToStorefrontHref}>Back to storefront</a></section></main>
+  if (checkoutState && ['failed', 'cancelled', 'expired'].includes(checkoutState)) return <main className="hoja-page" style={{ '--hoja-brand': store.primary_color || '#0F0F12' } as React.CSSProperties}><section className="hoja-confirm"><span><Check size={22}/></span><p className="eyebrow">PAYMENT NOT COMPLETED</p><h1>{checkoutState === 'failed' ? 'Payment failed.' : checkoutState === 'cancelled' ? 'Payment cancelled.' : 'Payment request expired.'}</h1><p>Your order is saved, but payment was not confirmed. The store can see its payment status and follow up with you.</p><a className="primary" href={backToStorefrontHref}>Back to storefront</a></section></main>
+  if (checkoutCapability) return <main className="hoja-page" style={{ '--hoja-brand': store.primary_color || '#0F0F12' } as React.CSSProperties}><section className="hoja-confirm"><span><ShoppingBag size={22}/></span><p className="eyebrow">PAYMENT IN PROGRESS</p><h1>Approve the payment request.</h1><p>Your order is saved. Check your phone and approve the payment prompt; we’ll update its payment status after verification.</p>{checkoutReference && <p className="hoja-reference">Checkout reference: <b>{checkoutReference}</b></p>}{message && <p className="hoja-alert" role="alert">{message}</p>}<button type="button" className="primary" disabled={busy} onClick={() => void checkPaymentStatus()}>{busy ? 'Checking…' : 'Check payment status'}</button><button type="button" className="secondary" onClick={() => { setCheckoutCapability(''); setCheckoutState(''); setCheckoutReference(''); setMessage(''); idempotencyKey.current = crypto.randomUUID() }}>Return to storefront</button></section></main>
   if (reference) return <main className="hoja-page" style={{ '--hoja-brand': store?.primary_color || '#0F0F12' } as React.CSSProperties}><section className="hoja-confirm"><span><Check size={22}/></span><p className="eyebrow">{flow?.type === 'custom_request' ? 'REQUEST RECEIVED' : 'ORDER RECEIVED'}</p><h1>{flow?.type === 'custom_request' ? 'Request received.' : 'Thank you for your order.'}</h1><p>{flow?.confirmation}</p><p className="hoja-reference">Reference: <b>{reference}</b></p><a className="primary" href={backToStorefrontHref}>Back to storefront</a></section></main>
 
   return <main className="hoja-page" style={{ '--hoja-brand': store.primary_color || '#0F0F12' } as React.CSSProperties}>

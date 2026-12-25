@@ -1,3 +1,5 @@
+import storefrontCheckoutWorkflow from '../workflows/storefront-checkout-payment.json'
+
 export type QuestionKind = 'short_text' | 'long_text' | 'email' | 'phone' | 'single_choice' | 'multi_choice' | 'rating' | 'nps'
 export type QuestionCondition = { field: string; equals: string | number }
 export type Question = { id: string; field: string; label: string; kind: QuestionKind; required: boolean; options?: string[]; visible_if?: QuestionCondition; url_prefill?: boolean }
@@ -6,9 +8,22 @@ export type FormSummary = { name: string; label: string; route: string; source_d
 export type FormResponse = { id: string; form: string; route: string; form_version: string; created_at: string; answers: Record<string, unknown>; url_context?: Record<string, string> }
 export type ResponsePage = { data: FormResponse[]; meta: { total: number } }
 export type WorkspaceUser = { name: string; email: string; full_name?: string; roles?: string[] }
+export type PaymentIntent = {
+  id: string
+  provider: string
+  state: 'created' | 'submitting' | 'pending' | 'unknown' | 'confirmed' | 'failed' | 'cancelled' | 'expired' | string
+  amount: string
+  currency: string
+  contact?: string
+  source_doctype: string
+  source_id?: string
+  payment_method_id?: string
+  provider_reference?: string
+  failure_reason?: string
+}
 export const RESPONSE_DOCTYPE = 'Form Response'
 
-export type LifecycleScriptDefinition = { name: string; script_type: 'doc_event'; doctype: string; event: 'before_insert'; priority: number; timeout_ms: number; script: string }
+export type LifecycleScriptDefinition = { name: string; script_type: 'doc_event'; doctype: string; event: 'before_insert' | 'after_save'; priority: number; timeout_ms: number; script: string }
 
 export class EngineError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = 'EngineError' }
@@ -103,6 +118,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const engine = {
+  async requestPayment(input: { amount: string; currency: string; contact: string; source_doctype: string; source_id: string; payment_method_id: string; purpose?: string }, idempotencyKey: string): Promise<PaymentIntent> {
+    return request('/api/v1/payments', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify({ provider: 'daraja', ...input }) })
+  },
+  async getPayment(id: string): Promise<PaymentIntent> {
+    return request(`/api/v1/payments/${encodeURIComponent(id)}`)
+  },
   async currentUser(): Promise<WorkspaceUser> { return request('/api/auth/me') },
   async logout(): Promise<void> { await request('/api/auth/logout', { method: 'POST', body: '{}' }) },
   async listForms(): Promise<FormSummary[]> {
@@ -160,6 +181,51 @@ export const engine = {
     }
     if (!existing?.is_active) {
       await request(`/api/v1/system/script/${encodeURIComponent(definition.name)}`, { method: 'PUT', body: JSON.stringify({ is_active: true }) })
+    }
+  },
+  async startPublicCheckout(input: { route: string; component_id: string; action_id: string; source_id: string }): Promise<{ capability: string; state: string }> {
+    const response = await fetch(`${sitePrefix()}/api/v1/v/checkout`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(input) })
+    const result = await response.json().catch(() => ({})) as { data?: { capability?: string; state?: string }; error?: string | { message?: string } }
+    if (!response.ok || !result.data?.capability) {
+      const error = typeof result.error === 'string' ? result.error : result.error?.message
+      throw new EngineError(error || 'Payment could not start. Please try again.', response.status)
+    }
+    return { capability: result.data.capability, state: result.data.state || 'pending' }
+  },
+  async getPublicCheckoutStatus(capability: string): Promise<string> {
+    const response = await fetch(`${sitePrefix()}/api/v1/v/checkout/status`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ capability }) })
+    const result = await response.json().catch(() => ({})) as { data?: { state?: string }; error?: string | { message?: string } }
+    if (!response.ok || !result.data?.state) {
+      const error = typeof result.error === 'string' ? result.error : result.error?.message
+      throw new EngineError(error || 'Payment status could not be checked.', response.status)
+    }
+    return result.data.state
+  },
+  async ensureStorefrontCheckoutView(): Promise<void> {
+    const name = 'storefront-public-checkout'
+    const route = '/storefront-checkout'
+    const payload = await request<unknown>('/api/v1/system/views')
+    const views = Array.isArray(payload) ? payload as Array<{ name?: string }> : []
+    const exists = views.some((view) => view.name === name)
+    const view = {
+      name, route, label: 'Storefront checkout', type: 'form', layout: 'single', source_doctype: 'Checkout Attempt',
+      public_access: { enabled: true, allow_mutations: true, components: ['checkout'] },
+      components: [{ id: 'checkout', type: 'payment_panel', source_doctype: 'Checkout Attempt', actions: [{ id: 'pay', trigger: 'on_submit', type: 'create_transaction', config: { public_checkout: { enabled: true, source_doctype: 'Checkout Attempt', amount_field: 'amount', contact_field: 'contact_phone', provider: 'daraja', currency: 'KES', payment_method_field: 'payment_method_id', purpose_field: 'payment_purpose' } } }] }],
+    }
+    const result = await request<{ version_id?: string }>(`/api/v1/system/views${exists ? `/${encodeURIComponent(name)}` : ''}`, { method: exists ? 'PUT' : 'POST', body: JSON.stringify(view) })
+    if (result.version_id) await request(`/api/v1/system/config/versions/${encodeURIComponent(result.version_id)}/activate`, { method: 'POST', body: '{}' })
+    try {
+      const workflowRefs = await request<Array<{ definition_id?: string; version?: number }>>('/api/v2/workflow-definitions')
+      const workflowVersion = Number(storefrontCheckoutWorkflow.version)
+      const existingWorkflow = workflowRefs.find((item) => item.definition_id === storefrontCheckoutWorkflow.id && Number(item.version) === workflowVersion)
+      if (!existingWorkflow) {
+        const preview = await request<{ status?: string; failure?: string }>('/api/v2/workflow-definitions/preview', { method: 'POST', body: JSON.stringify({ definition: storefrontCheckoutWorkflow, record: {} }) })
+        if (preview.status !== 'succeeded') throw new Error(preview.failure || 'The Storefront payment workflow could not pass its safe validation.')
+        await request('/api/v2/workflow-definitions', { method: 'POST', headers: { 'Idempotency-Key': `storefront-checkout-payment-v${workflowVersion}` }, body: JSON.stringify(storefrontCheckoutWorkflow) })
+      }
+    } catch (error) {
+      if (error instanceof EngineError && error.status === 403) throw new Error('Your account does not have permission to publish the Storefront payment workflow. Ask a workspace administrator to enable workflow management, then publish again.')
+      throw error
     }
   },
   async saveForm(form: FormSummary, activeView?: FormDefinition, acceptingResponses = true): Promise<{ version_id: string }> {

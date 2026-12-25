@@ -1,0 +1,101 @@
+{
+  "id": "storefront-checkout-payment",
+  "version": 1,
+  "entry": "await-payment",
+  "trigger": {
+    "kind": "record.created",
+    "table": "Checkout Attempt"
+  },
+  "steps": [
+    {
+      "id": "await-payment",
+      "kind": "wait",
+      "wait": {
+        "event_type": "undakit.payment.outcome",
+        "correlation_field": "source_id",
+        "outcome_field": "state",
+        "outcome_routes": {
+          "confirmed": "paid",
+          "failed": "failed",
+          "cancelled": "cancelled",
+          "expired": "expired"
+        },
+        "timeout_seconds": 86400,
+        "on_timeout": "expired"
+      }
+    },
+    {
+      "id": "paid",
+      "kind": "action",
+      "action": {
+        "name": "record.update_status",
+        "version": 1,
+        "input_schema": "undakit.record.update_status",
+        "input": {
+          "state_field": "payment_status",
+          "initial_state": "Awaiting Payment",
+          "transition_action": "Confirm payment",
+          "from": "Awaiting Payment",
+          "to": "Paid"
+        },
+        "next": "complete"
+      }
+    },
+    {
+      "id": "failed",
+      "kind": "action",
+      "action": {
+        "name": "record.update_status",
+        "version": 1,
+        "input_schema": "undakit.record.update_status",
+        "input": {
+          "state_field": "payment_status",
+          "initial_state": "Awaiting Payment",
+          "transition_action": "Payment failed",
+          "from": "Awaiting Payment",
+          "to": "Payment Failed"
+        },
+        "next": "complete"
+      }
+    },
+    {
+      "id": "cancelled",
+      "kind": "action",
+      "action": {
+        "name": "record.update_status",
+        "version": 1,
+        "input_schema": "undakit.record.update_status",
+        "input": {
+          "state_field": "payment_status",
+          "initial_state": "Awaiting Payment",
+          "transition_action": "Payment cancelled",
+          "from": "Awaiting Payment",
+          "to": "Payment Cancelled"
+        },
+        "next": "complete"
+      }
+    },
+    {
+      "id": "expired",
+      "kind": "action",
+      "action": {
+        "name": "record.update_status",
+        "version": 1,
+        "input_schema": "undakit.record.update_status",
+        "input": {
+          "state_field": "payment_status",
+          "initial_state": "Awaiting Payment",
+          "transition_action": "Payment expired",
+          "from": "Awaiting Payment",
+          "to": "Payment Expired"
+        },
+        "next": "complete"
+      }
+    },
+    {
+      "id": "complete",
+      "kind": "end",
+      "end": { "outcome": "complete" }
+    }
+  ]
+}

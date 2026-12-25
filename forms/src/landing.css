@@ -388,3 +388,16 @@
     transition: none;
   }
 }
+
+@media (max-width: 700px) {
+  .landing-hero { min-height: min(620px, calc(100svh - 20px)); }
+  .landing-header { padding-inline: 12px; }
+  .landing-header nav { gap: 10px; }
+  .landing-copy { margin-top: clamp(30px, 8vh, 54px); }
+  .landing-copy h1 { max-width: 10ch; margin-inline: auto; font-size: clamp(40px, 10.5vw, 54px); line-height: 1.02; }
+  .landing-actions { margin-top: 18px; }
+  .landing-actions .landing-cta,.landing-actions .landing-secondary { min-height: 48px; }
+  .landing-preview { bottom: 14px; width: calc(100% - 20px); }
+  .landing-products { padding-top: 34px; }
+  .landing-section-heading h2 { line-height: 1.15; }
+}

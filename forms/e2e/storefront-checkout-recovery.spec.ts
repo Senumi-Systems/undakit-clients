@@ -186,6 +186,15 @@ test('request started from a product carries the option and confirms a follow-up
 test('category-driven store search covers brand, merchant terms, denomination, and category recovery', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openStore(page, 'pending', categoryProducts)
+  const header = page.locator('.hoja-header')
+  await expect(header).toBeVisible()
+  await expect.poll(() => header.evaluate((element) => getComputedStyle(element).position)).toBe('sticky')
+  await page.evaluate(() => window.scrollTo(0, 600))
+  await expect.poll(() => header.evaluate((element) => Math.round(element.getBoundingClientRect().top))).toBe(0)
+  const searchBeforeCategories = await page.locator('.hoja-search').evaluate((search) => Boolean(search.compareDocumentPosition(document.querySelector('.hoja-category-nav')!) & Node.DOCUMENT_POSITION_FOLLOWING))
+  expect(searchBeforeCategories).toBe(true)
+  const categoriesBeforeRefinements = await page.locator('.hoja-category-nav').evaluate((categories) => Boolean(categories.compareDocumentPosition(document.querySelector('.hoja-discovery')!) & Node.DOCUMENT_POSITION_FOLLOWING))
+  expect(categoriesBeforeRefinements).toBe(true)
   await expect(page.getByRole('searchbox', { name: 'Search products, brands, or options' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Mobile 1' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Pantry 2' })).toBeVisible()
@@ -263,4 +272,26 @@ test('payment timeout stays unconfirmed and a later provider result updates the 
   expect(events.map((event) => event.event)).toContain('payment_verified')
   expect(JSON.stringify(events)).not.toContain('0712345678')
   expect(JSON.stringify(events)).not.toContain('Example Customer')
+})
+
+test('public storefront checkout stays readable at phone widths', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await openStore(page, 'pending')
+  const fitsViewport = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  expect(await fitsViewport()).toBe(true)
+  const bagLink = page.locator('.hoja-header nav a').last()
+  await expect(bagLink).toContainText('Bag 0')
+  expect(await page.locator('.hoja-header').evaluate((element) => getComputedStyle(element).position)).toBe('sticky')
+  const addButton = page.getByRole('button', { name: 'Add KSh 100 credit Mobile credit' })
+  expect(await addButton.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+
+  await addAndFillOrder(page)
+  await expect(page.locator('.hoja-cart-line')).toBeVisible()
+  expect(await fitsViewport()).toBe(true)
+  for (const label of ['Your name', 'Phone number', 'Pickup or delivery']) {
+    const control = page.getByLabel(label)
+    expect(await control.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+  }
+  await page.setViewportSize({ width: 320, height: 720 })
+  expect(await fitsViewport()).toBe(true)
 })

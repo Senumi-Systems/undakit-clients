@@ -419,3 +419,38 @@
 @media (max-width: 560px) { .store-setup-step { align-items: flex-start; flex-wrap: wrap; padding: 18px; } .store-setup-step button { width: 100%; justify-content: center; } }
 @media (max-width: 560px) { .store-setup-card { align-items: flex-start; flex-direction: column; } }
 .store-product-discovery-fields{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin:10px 0}.store-product-discovery-fields label{display:grid;gap:5px;color:var(--ws-ink-2);font-size:11px;font-weight:600}.store-product-discovery-fields input{min-width:0;height:38px;border:1px solid var(--ws-line-2);border-radius:6px;padding:0 10px;background:#fff;color:var(--ws-ink);font:inherit;font-size:12px}.store-product-discovery-fields small{color:var(--ws-ink-3);font-size:10px;font-weight:400}@media(max-width:700px){.store-product-discovery-fields{grid-template-columns:1fr}}
+
+/* More breathing room and clearer touch targets on merchant phones. */
+@media (max-width: 680px) {
+  .store-workspace { padding-bottom: 14px; }
+  .store-workspace-tabs { gap: 8px; padding: 0 2px 2px; scrollbar-width: thin; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; }
+  .store-workspace-tabs button { min-height: 46px; padding-inline: 10px; scroll-snap-align: start; }
+  .store-workspace-panel { padding: 18px 14px; }
+  .store-panel-heading { flex-wrap: wrap; gap: 10px; }
+  .store-builder-layout input:not([type=checkbox]):not([type=color]),
+  .store-builder-layout select { min-height: 44px; height: 44px; padding-inline: 10px; font-size: 13px; }
+  .store-builder-layout textarea { min-height: 84px; font-size: 13px; }
+  .store-builder-layout input.question-label:not([type=checkbox]):not([type=color]) { min-height: 40px; height: auto; font-size: 14px; }
+  .store-builder-layout .store-price { min-height: 44px; height: 44px; }
+  .store-builder-layout .store-price input { min-height: 42px !important; height: 42px !important; font-size: 13px; }
+  .store-pack-editor { grid-template-columns: minmax(0,1fr) 44px; gap: 8px; }
+  .store-pack-editor > input:first-child { grid-column: 1 / -1; }
+  .store-pack-editor .store-price { grid-column: 1; }
+  .store-pack-editor > .store-icon-button { width: 44px; min-height: 44px; grid-column: 2; grid-row: 2; }
+  .store-flow-fields-heading { align-items: flex-start; flex-wrap: wrap; }
+  .store-flow-fields-heading .text-button { min-height: 42px; }
+  .store-field-editor { gap: 10px; padding: 14px 0; }
+  .store-field-editor .q-controls { gap: 8px; }
+  .store-field-editor .store-icon-button { min-width: 42px; min-height: 42px; }
+  .store-orders-heading { align-items: stretch; flex-direction: column; gap: 12px; }
+  .store-orders-refresh,.store-orders-back { min-height: 44px; }
+  .store-orders-filter-row { gap: 16px; scrollbar-width: thin; overscroll-behavior-inline: contain; }
+  .store-orders-filter-row button { min-height: 46px; padding-inline: 3px; font-size: 12px; }
+  .store-orders-search { height: 44px; margin: 12px 0; font-size: 13px; }
+  .store-orders-mobile-card { gap: 9px; padding: 15px 13px; }
+  .store-orders-mobile-card-top > b,.store-orders-mobile-card-bottom > b { font-size: 13px; }
+  .store-orders-mobile-customer,.store-orders-mobile-card-bottom > small { font-size: 11px; }
+  .store-orders-detail-heading { flex-wrap: wrap; }
+  .store-orders-detail-section { padding: 15px; }
+  .store-orders-primary-action,.store-orders-cancel-action { min-height: 44px; font-size: 12px; }
+}

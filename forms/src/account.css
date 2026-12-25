@@ -16,4 +16,17 @@
 .account-actions { display: flex; justify-content: flex-end; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 .account-actions button { display: inline-flex; align-items: center; gap: 7px; }
 .account-loading { padding: 24px 0; color: var(--muted); }
-@media (max-width: 600px) { .account-workspace { margin-top: 20px; } .account-heading h1 { font-size: 26px; } .account-card { padding: 18px; } }
+@media (max-width: 600px) {
+  .account-workspace { margin-top: 18px; }
+  .account-heading { padding-bottom: 14px; }
+  .account-heading .back { min-height: 40px; margin-bottom: 14px; }
+  .account-heading h1 { font-size: 25px; }
+  .account-heading > p:last-child { font-size: 13px; line-height: 1.5; }
+  .account-tabs { gap: 12px; overflow-x: auto; scrollbar-width: thin; overscroll-behavior-inline: contain; }
+  .account-tabs button { flex: none; min-height: 46px; padding-inline: 8px; font-size: 12px; }
+  .account-card { margin-top: 16px; padding: 17px 15px; }
+  .account-card dl { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .account-card dd { margin-bottom: 12px; }
+  .account-actions { justify-content: stretch; }
+  .account-actions button { min-height: 44px; width: 100%; justify-content: center; }
+}

@@ -68,6 +68,25 @@ async function configureTill(page: Page, number = '1234567') {
   await page.getByRole('textbox', { name: 'Till number' }).fill(number)
 }
 
+test('mobile workspace navigation and storefront screens fit a narrow viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await openWorkspace(page, 'home')
+  const hasNoHorizontalOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  await expect(page.locator('.mobile-app-nav')).toBeVisible()
+  expect(await page.locator('.mobile-app-nav').evaluate((element) => getComputedStyle(element).position)).toBe('fixed')
+  expect(await hasNoHorizontalOverflow()).toBe(true)
+
+  await page.locator('.mobile-app-nav').getByRole('button', { name: 'Forms' }).click()
+  await expect(page.getByRole('heading', { name: /Good questions lead to/ })).toBeVisible()
+  expect(await hasNoHorizontalOverflow()).toBe(true)
+
+  await page.locator('.mobile-app-nav').getByRole('button', { name: 'Storefront' }).click()
+  await expect(page.locator('.store-workspace-tabs')).toBeVisible()
+  expect(await hasNoHorizontalOverflow()).toBe(true)
+  await page.setViewportSize({ width: 320, height: 720 })
+  expect(await hasNoHorizontalOverflow()).toBe(true)
+})
+
 async function mockPublishedStorefront(page: Page) {
   const config = await page.evaluate(() => JSON.parse(localStorage.getItem('hoja-storefront-settings-v1') || 'null') as {
     slug: string; business_name: string; business_kind: string; hero: Record<string, string>; copy: Record<string, string>; published?: boolean

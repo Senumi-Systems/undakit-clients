@@ -4,9 +4,9 @@ Date: 2026-12-25 (Africa/Nairobi)
 
 ## Completion statement
 
-**The full DoD is not satisfied yet.** The local implementation and automated checks cover a substantial part of the storefront and payment behavior, but the strict acceptance rule requires observations on three real published store shapes, physical mobile recordings, crawler evidence, verified provider outcomes/callbacks, and event/report exports. Those artifacts are not available in this workspace. No Engine domain workflow was added. Analytics is implemented as a PostHog adapter; no PostHog project key is configured, so no external event/report evidence exists.
+**The full DoD is not satisfied yet.** The Forms renderer is now deployed, and the live Airtime store passes clauses 1–8 and guards 51–52. The rest of the checklist still requires the other two published store shapes, physical mobile recordings, real payment callbacks, and recorded analytics/report exports. No Engine domain workflow was added. Analytics is implemented as a PostHog adapter; no PostHog project key is configured, so no external event/report evidence exists.
 
-The local app is served from `http://localhost:5175`. Changes are local and uncommitted. The public Airtime hostname was probed read-only with Googlebot on 2026-12-25 and is still serving the old SPA (details below), so these local changes are not live there.
+The local app is served from `http://localhost:5175`. The renderer deployment was triggered by commit `26ddf5e` on `main`. Airtime was rechecked after deployment on 2026-12-25; live response evidence is linked below. The sticky-header follow-up is currently local and needs its own deploy before it can be checked live.
 
 ## Verification run
 
@@ -14,25 +14,27 @@ The local app is served from `http://localhost:5175`. Changes are local and unco
 - `bun run test` — 4 files, 26 tests passed.
 - `bun run test:e2e -- --workers=1 --grep-invert='account menu' e2e/storefront.spec.ts e2e/storefront-checkout-recovery.spec.ts` — 16 tests passed, including search/filter reload and recovery, validation preservation, quantity changes, payment retry, and request/event checks.
 - `bun run build` — passed.
+- `bun run test:e2e -- --workers=1 --grep 'category-driven store search' e2e/storefront-checkout-recovery.spec.ts` — passed after adding the sticky-header assertion.
 - `git diff --check` — passed.
 - `bash scripts/smoke-published-storefront-container.sh` — passed. It built the production container and tested static app hosts, stubbed store/custom-domain SSR, product details, robots, sitemap, three branded 404s, and generated preview SVG. Its crawler followed a product link and parsed product name and price. Chromium check passed 1/1.
 
 The container smoke is local and uses stubbed records. It is not proof of production data, DNS/Dokploy behavior, mobile-device rendering, crawler indexing, M-Pesa provider callbacks, or analytics delivery.
 
-## Live Airtime baseline
+## Live Airtime after deployment
 
-Read-only HTTP requests to `https://airtime.mradiafrica.com` using a Googlebot user agent returned:
+Read-only HTTP requests and a crawler retrieval to `https://airtime.mradiafrica.com` after deployment returned:
 
 | Path | Status | Content type | Observation |
 |---|---:|---|---|
-| `/` | 200 | `text/html` | Generic `Hoja by Undakit` title; no product or price in HTML |
-| `/robots.txt` | 200 | `text/html` | SPA shell, not robots text |
-| `/sitemap.xml` | 200 | `text/html` | SPA shell, not XML |
-| `/products/safaricom-credit--p1` | 200 | `text/html` | Generic SPA shell; no product or price |
-| `/products/not-real--missing` | 200 | `text/html` | SPA shell for a missing product |
-| `/unknown-do-not-exist` | 200 | `text/html` | SPA shell for a missing path |
+| `/` | 200 | `text/html; charset=utf-8` | Title `Credit Shop`; store description, HTTPS canonical, first product name and KSh 95 are in initial HTML |
+| `/robots.txt` | 200 | `text/plain; charset=utf-8` | Plain text with a sitemap directive |
+| `/sitemap.xml` | 200 | `application/xml; charset=utf-8` | XML lists absolute homepage and product URLs on the store hostname |
+| `/products/safaricom-credit--product-1798119311550` | 200 | `text/html; charset=utf-8` | Product title, options, price, availability and product OG tags in initial HTML |
+| `/products/not-real--missing` | 404 | `text/html; charset=utf-8` | Store-branded missing-product response |
+| `/not-a-real-page` | 404 | `text/html; charset=utf-8` | Store-branded missing-path response |
+| `/unknown/deep/path` | 404 | `text/html; charset=utf-8` | Store-branded missing-path response |
 
-This means clauses 1–8 and regression clauses 51–52 currently fail on the public Airtime domain. The local renderer/container work needs to be deployed and then rechecked against production.
+The post-deployment crawler followed the product link and parsed `Safaricom Credit` and `KSh 95` from its HTML response. Clauses 1–8 and guards 51–52 pass for this live Airtime store. Full evidence is in [the post-deploy HTTP and crawler report](</home/asena/projects/undakit-clients/forms/evidence/storefront-dod-clauses-1-8-live-check.md>). The earlier 405-byte SPA response is preserved as a pre-deployment baseline in [live-airtime-baseline-2026-12-25.md](/home/asena/projects/undakit-clients/forms/evidence/live-airtime-baseline-2026-12-25.md).
 
 ## Clause walkthrough
 
@@ -40,14 +42,14 @@ Status terms: **Local coverage** means code and automated local observations exi
 
 | Clause | Status | Evidence / what remains |
 |---:|---|---|
-| 1 | Local coverage; live fails | SSR renderer/container fixture puts identity in HTML; public Airtime still has generic title and no store metadata. Need production response proof. |
-| 2 | Local coverage; live fails | Stubbed SSR HTML includes first product/price; public Airtime response does not. Need JS-disabled production observation. |
-| 3 | Local coverage | Store-scoped product route and direct product detail pass local container/E2E. Need test every real purchasable product on each live store. |
-| 4 | Local coverage; live fails | Renderer unit tests and container smoke assert store/product OG title, type, image, and identity under a Googlebot user agent. Public Airtime response has no OG identity. |
-| 5 | Local coverage; live fails | Container smoke gets 200 `text/plain` with Sitemap directive. Public `/robots.txt` returns HTML 200. |
-| 6 | Local coverage; live fails | Container smoke gets valid XML with absolute home/product URLs. Public `/sitemap.xml` returns HTML 200. |
-| 7 | Local coverage; live fails | Container smoke checks three branded 404s. Public Airtime returns shell 200 for three missing paths. |
-| 8 | Local coverage; live unproven | Container verifier requests the homepage and product page with a Googlebot user agent and asserts product/price in returned HTML. No production crawler retrieval or indexing report exists. |
+| 1 | Pass live for Airtime; other shapes not checked | Live Airtime HTML has store-specific title, description and HTTPS canonical before JavaScript. See post-deploy HTTP report. |
+| 2 | Pass live for Airtime; other shapes not checked | Live homepage HTML includes Safaricom Credit and KSh 95. No JavaScript fetch is needed. |
+| 3 | Pass live for Airtime; other shapes not checked | The actual Airtime product has a stable absolute URL, and direct request returns product details, price, option and availability. |
+| 4 | Pass live for Airtime; other shapes not checked | Googlebot response has store/product-specific OG title, description, URL and generated SVG image. |
+| 5 | Pass live for Airtime; other shapes not checked | Live response is 200 `text/plain` with a Sitemap directive. |
+| 6 | Pass live for Airtime; other shapes not checked | Live response is XML listing absolute same-host homepage and product URLs. |
+| 7 | Pass live for Airtime; other shapes not checked | Three distinct missing product/path requests return store-branded 404s. |
+| 8 | Pass live for Airtime; other shapes not checked | Recorded crawler follows a homepage product link and parses product name and price from the returned product HTML. This is a crawler retrieval, not proof of search-engine indexing. |
 | 9 | Local coverage | One-product fixtures omit refinement controls; needs an observed published one-product store. |
 | 10 | Local coverage | One-product vs category-driven fixtures exercise conditional controls; need proof on corresponding live store shapes. |
 | 11 | Local coverage | Category-driven fixture tests actual category navigation; needs real merchant category records and recording. |
@@ -90,9 +92,9 @@ Status terms: **Local coverage** means code and automated local observations exi
 | 48 | Local coverage | Event payload includes flow/journey identity and request/order events are distinct in code. No external recorded data/metrics export. |
 | 49 | Not demonstrated | No reconstructed completed, pending, failed, and request event sequences presented from recorded data. |
 | 50 | Not demonstrated | No per-store-shape discovery/checkout/request report exists. |
-| 51 | Local coverage; live fails | Three unknown paths return branded 404 in container; public Airtime returns 200 SPA shell. |
-| 52 | Local coverage; live fails | Local smoke asserts store/product OG identity under Googlebot; public Airtime still returns generic application HTML without OG identity. |
-| 53 | Local coverage | Neutral package fallback tested locally; no actual Airtime visual capture. |
+| 51 | Pass live for Airtime; other shapes not checked | Three missing Airtime paths return 404 instead of the app shell. |
+| 52 | Pass live for Airtime; other shapes not checked | Live homepage/product OG metadata identifies the store and product and uses generated store/product SVGs. |
+| 53 | Local coverage | Neutral package fallback is tested locally; live generated preview SVG returns 200, but its rendered on-page fallback still needs a phone recording. |
 | 54 | Local coverage | Product total label replaces Estimated in local checkout; all three live shapes not checked. |
 | 55 | Local coverage | Flow choice is hidden with a non-empty bag; local behavior, no all-shape recordings. |
 | 56 | Local coverage | Local pending state is distinct from verified success; real provider result evidence missing. |

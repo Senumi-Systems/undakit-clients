@@ -62,7 +62,19 @@ const storefrontDocTypes = [
   },
 ]
 
-export async function ensureStorefrontDocTypes(): Promise<void> {
+let storefrontSetupPromise: Promise<void> | null = null
+
+export function ensureStorefrontDocTypes(): Promise<void> {
+  if (!storefrontSetupPromise) {
+    storefrontSetupPromise = ensureStorefrontDocTypesOnce().catch((error: unknown) => {
+      storefrontSetupPromise = null
+      throw error
+    })
+  }
+  return storefrontSetupPromise
+}
+
+async function ensureStorefrontDocTypesOnce(): Promise<void> {
   for (const definition of storefrontDocTypes) {
     try {
       await engine.ensureDocType(definition)
@@ -152,15 +164,14 @@ return { doc: doc };
 const salesOrderBeforeInsert = `
 var doc = __undakit_event__.doc;
 if (doc.checkout_attempt_id) {
-  var attempt = undakit.getDoc("Checkout Attempt", doc.checkout_attempt_id);
-  if (!attempt) throw new Error("A valid checkout is required to create this order.");
-  doc.source_record = attempt.name; doc.flow_id = attempt.flow_id; doc.flow_version = attempt.flow_version;
-  doc.cart_json = attempt.cart_json; doc.customer_answers_json = attempt.customer_answers_json;
-  doc.items_json = attempt.items_json; doc.total = attempt.amount; doc.currency = attempt.currency || "KES";
-  doc.contact_name = attempt.contact_name; doc.contact_phone = attempt.contact_phone; doc.fulfilment_method = attempt.fulfilment_method; doc.fulfilment_address = attempt.fulfilment_address;
-  doc.payment_status = attempt.payment_status === "Paid" ? "Succeeded" : (attempt.payment_status === "Payment Failed" || attempt.payment_status === "Payment Cancelled" || attempt.payment_status === "Payment Expired") ? "Failed" : "Pending";
+  // The checkout after_save hook creates this order from its already-loaded
+  // Checkout Attempt and supplies the order snapshot. Looking the attempt up
+  // again here can fail under the nested mutation's row scope and leave paid
+  // checkouts without an order.
+  if (doc.source_record !== doc.checkout_attempt_id) throw new Error("A valid checkout is required to create this order.");
+  if (!doc.items_json || Number(doc.total) <= 0) throw new Error("Checkout order details are incomplete.");
+  if (["Pending", "Succeeded", "Failed", "Refunded"].indexOf(doc.payment_status) < 0) doc.payment_status = "Pending";
   doc.status = "Submitted";
-  doc.reference = "ORD-" + doc.name;
   return { doc: doc };
 }
 var flows = undakit.getList("Customer Flow", { filters: { flow_id: doc.flow_id, status: "published" }, orderBy: "name asc", limit: 100 });
@@ -270,7 +281,7 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
   primary_color: string
   hero: { eyebrow: string; title: string; description: string; action: string }
   copy: { catalogue_eyebrow: string; catalogue_title: string; bag_title: string; checkout_title: string }
-  payment: { method: 'bank' | 'till'; bank_name?: string; paybill?: string; account_number?: string; till_number?: string }
+  payment: { method: 'bank' | 'paybill' | 'till'; bank_name?: string; paybill?: string; account_number?: string; till_number?: string }
   products: Array<{ id: string; name: string; description: string; image?: string; available: boolean; packs: Array<{ id: string; label: string; price: string; available: boolean }> }>
   flows: Array<{ id: string; type: string; title: string; description: string; confirmation: string; enabled: boolean; fields: unknown[] }>
 }): Promise<string> {
@@ -280,6 +291,16 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
   if (payment.method === 'bank') {
     if (!payment.bank_name?.trim() || !payment.paybill?.trim() || !payment.account_number?.trim()) throw new Error('Choose a bank and enter the account number for its Paybill.')
     const accountName = `Storefront · ${payload.business_name.trim()} · ${payment.bank_name.trim()}`
+    const existingAccounts = await engine.listRecords<StorefrontRecord>('Payment Account', [], 100)
+    const existing = existingAccounts.find((item) => item.name === payload.payment_account_id)
+    const fields = { account_name: accountName, account_type: 'Paybill', number: payment.paybill.trim(), account_reference: payment.account_number.trim(), currency: 'KES', enabled: 1 }
+    const saved = existing
+      ? await engine.updateRecord<StorefrontRecord>('Payment Account', existing.name, fields)
+      : await engine.createRecord<StorefrontRecord>('Payment Account', fields, `storefront-payment-${payload.slug}`)
+    paymentAccountID = saved.name
+  } else if (payment.method === 'paybill') {
+    if (!payment.paybill?.trim() || !payment.account_number?.trim()) throw new Error('Enter your Paybill number and the account number customers should use.')
+    const accountName = `Storefront Paybill · ${payload.business_name.trim()}`
     const existingAccounts = await engine.listRecords<StorefrontRecord>('Payment Account', [], 100)
     const existing = existingAccounts.find((item) => item.name === payload.payment_account_id)
     const fields = { account_name: accountName, account_type: 'Paybill', number: payment.paybill.trim(), account_reference: payment.account_number.trim(), currency: 'KES', enabled: 1 }

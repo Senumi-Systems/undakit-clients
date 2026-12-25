@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, LoaderCircle, PackageCheck, Phone, RefreshCw, Search, ShoppingBag, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, LoaderCircle, PackageCheck, Phone, RefreshCw, Search, ShoppingBag, WalletCards, X } from 'lucide-react'
 import { currentTenantID, engine } from './engine'
 import type { PaymentIntent } from './engine'
 import type { StorefrontRecord } from './storefront-records'
@@ -8,20 +8,23 @@ type OrderStatus = 'Submitted' | 'Processing' | 'Ready' | 'Completed' | 'Cancell
 type Order = StorefrontRecord & {
   reference?: string; creation?: string; modified?: string; total?: number | string; currency?: string
   contact_name?: string; contact_phone?: string; fulfilment_method?: string; fulfilment_address?: string
-  payment_status?: string; status?: string; flow_id?: string; flow_version?: number
+  payment_status?: string; evidence?: string; status?: string; flow_id?: string; flow_version?: number
   customer_answers_json?: unknown; items_json?: unknown
 }
 type Flow = StorefrontRecord & { flow_id?: string; flow_version?: number; fields_json?: unknown }
 type StorefrontSettings = StorefrontRecord & { payment_account_id?: string }
 type OrderItem = { product_id?: string; name?: string; pack_label?: string; quantity?: number; unit_price?: number; line_total?: number }
 type Answers = Record<string, unknown>
-type Filter = 'all' | 'new' | 'active' | 'completed' | 'cancelled'
+type PaymentGroupKey = 'pending' | 'paid' | 'failed' | 'refunded'
+type Filter = 'all' | PaymentGroupKey
 type SortField = 'order' | 'customer' | 'items' | 'total' | 'status' | 'placed'
 
 const PAGE_SIZE = 100
 const TABLE_PAGE_SIZE = 50
 const statusLabel = (status: string) => status === 'Submitted' ? 'New' : status === 'Processing' ? 'In progress' : status || 'New'
 const statusClass = (status: string) => status === 'Completed' ? 'is-completed' : status === 'Cancelled' ? 'is-cancelled' : status === 'Ready' ? 'is-ready' : status === 'Processing' ? 'is-active' : 'is-new'
+const paymentGroupKey = (status?: string): PaymentGroupKey => status === 'Succeeded' || status === 'Paid' ? 'paid' : status === 'Failed' ? 'failed' : status === 'Refunded' ? 'refunded' : 'pending'
+const paymentGroupLabel = (key: PaymentGroupKey) => ({ pending: 'Awaiting payment', paid: 'Paid', failed: 'Payment failed', refunded: 'Refunded' })[key]
 const asObject = (value: unknown): Answers => {
   if (typeof value === 'string') { try { return asObject(JSON.parse(value) as unknown) } catch { return {} } }
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Answers : {}
@@ -48,6 +51,7 @@ const dateLabel = (value: unknown) => {
 const safeStatus = (value: string): OrderStatus => ['Submitted', 'Processing', 'Ready', 'Completed', 'Cancelled'].includes(value) ? value as OrderStatus : 'Submitted'
 const terminalPaymentStates = new Set(['confirmed', 'failed', 'cancelled', 'expired'])
 const paymentStateLabel = (state: string) => ({ created: 'Starting', submitting: 'Sending prompt', pending: 'Waiting for customer', unknown: 'Status not confirmed', confirmed: 'Payment verified', failed: 'Payment failed', cancelled: 'Prompt cancelled', expired: 'Prompt expired' }[state] || 'Status not confirmed')
+const isPaymentSucceeded = (status?: string) => status === 'Succeeded' || status === 'Paid'
 const normalizeKenyanPhone = (value: string) => {
   let digits = value.trim().replace(/[^\d+]/g, '')
   if (digits.startsWith('+')) digits = digits.slice(1)
@@ -123,20 +127,16 @@ export default function StorefrontOrders() {
 
   const counts = useMemo(() => ({
     all: orders.length,
-    new: orders.filter((order) => safeStatus(String(order.status || 'Submitted')) === 'Submitted').length,
-    active: orders.filter((order) => ['Processing', 'Ready'].includes(safeStatus(String(order.status || 'Submitted')))).length,
-    completed: orders.filter((order) => safeStatus(String(order.status || 'Submitted')) === 'Completed').length,
-    cancelled: orders.filter((order) => safeStatus(String(order.status || 'Submitted')) === 'Cancelled').length,
+    pending: orders.filter((order) => paymentGroupKey(order.payment_status) === 'pending').length,
+    paid: orders.filter((order) => paymentGroupKey(order.payment_status) === 'paid').length,
+    failed: orders.filter((order) => paymentGroupKey(order.payment_status) === 'failed').length,
+    refunded: orders.filter((order) => paymentGroupKey(order.payment_status) === 'refunded').length,
   }), [orders])
 
   const visibleOrders = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase()
     return orders.filter((order) => {
-      const status = safeStatus(String(order.status || 'Submitted'))
-      if (filter === 'new' && status !== 'Submitted') return false
-      if (filter === 'active' && !['Processing', 'Ready'].includes(status)) return false
-      if (filter === 'completed' && status !== 'Completed') return false
-      if (filter === 'cancelled' && status !== 'Cancelled') return false
+      if (filter !== 'all' && paymentGroupKey(order.payment_status) !== filter) return false
       if (!normalizedQuery) return true
       const items = asItems(order.items_json)
       const answers = asObject(order.customer_answers_json)
@@ -175,7 +175,20 @@ export default function StorefrontOrders() {
     setPaymentPhone(selected.contact_phone || '')
     const attempt = readPaymentAttempt(selected.name)
     setPaymentRequestKey(attempt?.key || '')
-    setPaymentIntent(attempt?.id ? { id: attempt.id, state: attempt.state, provider: 'daraja', amount: String(selected.total || ''), currency: String(selected.currency || 'KES'), contact: selected.contact_phone, source_doctype: 'Sales Order', source_id: selected.name } : null)
+    const intentID = attempt?.id
+    if (!intentID) { setPaymentIntent(null); return }
+    let active = true
+    setPaymentIntent({ id: intentID, state: attempt?.state || 'unknown', provider: 'daraja', amount: String(selected.total || ''), currency: String(selected.currency || 'KES'), contact: selected.contact_phone, source_doctype: 'Sales Order', source_id: selected.name })
+    void engine.getPayment(intentID).then(async (latest) => {
+      if (!active) return
+      setPaymentIntent(latest)
+      savePaymentAttempt(selected.name, latest)
+      if (latest.state === 'confirmed' && !isPaymentSucceeded(selected.payment_status)) {
+        const updated = await engine.updateRecord<Order>('Sales Order', selected.name, { payment_status: 'Succeeded', evidence: latest.provider_reference || selected.evidence || '' })
+        if (active) setOrders((current) => current.map((item) => item.name === selected.name ? { ...item, ...updated, payment_status: 'Succeeded', evidence: latest.provider_reference || item.evidence } : item))
+      }
+    }).catch(() => { /* Keep the saved intent state visible when the status service is temporarily unavailable. */ })
+    return () => { active = false }
   }, [selected?.name])
   const selectedItems = selected ? asItems(selected.items_json) : []
   const selectedAnswers = selected ? asObject(selected.customer_answers_json) : {}
@@ -211,9 +224,9 @@ export default function StorefrontOrders() {
         setPaymentIntent(latest)
         if (selected) savePaymentAttempt(selected.name, latest)
       }
-      if (latest.state === 'confirmed' && selected && selected.payment_status !== 'Paid') {
-        const updated = await engine.updateRecord<Order>('Sales Order', selected.name, { payment_status: 'Paid' })
-        setOrders((current) => current.map((item) => item.name === selected.name ? { ...item, ...updated, payment_status: 'Paid' } : item))
+      if (latest.state === 'confirmed' && selected && !isPaymentSucceeded(selected.payment_status)) {
+        const updated = await engine.updateRecord<Order>('Sales Order', selected.name, { payment_status: 'Succeeded', evidence: latest.provider_reference || selected.evidence || '' })
+        setOrders((current) => current.map((item) => item.name === selected.name ? { ...item, ...updated, payment_status: 'Succeeded', evidence: latest.provider_reference || item.evidence } : item))
       }
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : 'Payment status could not be checked. Try again.')
@@ -254,9 +267,9 @@ export default function StorefrontOrders() {
   }
 
   const filterOptions: Array<{ id: Filter; label: string; count: number }> = [
-    { id: 'all', label: 'All orders', count: counts.all }, { id: 'new', label: 'New', count: counts.new },
-    { id: 'active', label: 'In progress', count: counts.active }, { id: 'completed', label: 'Completed', count: counts.completed },
-    { id: 'cancelled', label: 'Cancelled', count: counts.cancelled },
+    { id: 'all', label: 'All orders', count: counts.all }, { id: 'pending', label: 'Awaiting payment', count: counts.pending },
+    { id: 'paid', label: 'Paid', count: counts.paid }, { id: 'failed', label: 'Failed', count: counts.failed },
+    { id: 'refunded', label: 'Refunded', count: counts.refunded },
   ]
 
   const nextAction = (status: OrderStatus): { label: string; next: OrderStatus; icon: typeof PackageCheck } | null => {
@@ -284,13 +297,14 @@ export default function StorefrontOrders() {
         <aside className="store-orders-detail-aside">
           <section className="store-orders-detail-section"><h3>Customer</h3><p className="store-orders-customer-name">{selected.contact_name || String(selectedAnswers.contact_name || 'Customer')}</p>{selected.contact_phone && <a className="store-orders-phone" href={`tel:${encodeURIComponent(selected.contact_phone)}`}><Phone size={14}/>{selected.contact_phone}</a>}</section>
           <section className="store-orders-detail-section"><h3>Fulfilment</h3><p>{selected.fulfilment_method || 'Not specified'}</p>{selected.fulfilment_address && <p className="store-orders-muted">{selected.fulfilment_address}</p>}</section>
-          <section className="store-orders-detail-section"><h3>Payment</h3><span className={`store-order-status ${paymentIntent?.state === 'confirmed' || selected.payment_status === 'Paid' ? 'is-completed' : paymentIntent?.state === 'failed' ? 'is-cancelled' : 'is-new'}`}>{selected.payment_status === 'Paid' ? 'Paid' : paymentIntent ? paymentStateLabel(paymentIntent.state) : selected.payment_status || 'Unpaid'}</span>
-            <p className="store-orders-muted">{paymentIntent?.provider_reference ? `M-Pesa reference ${paymentIntent.provider_reference}. ` : ''}{paymentIntent?.failure_reason || 'A payment is marked paid only after Engine verifies the provider result.'}</p>
-            {selected.payment_status !== 'Paid' && <div className="store-orders-payment-action">
+          <section className="store-orders-detail-section store-orders-payment-card"><div className="store-orders-payment-heading"><span className="store-orders-payment-icon"><WalletCards size={16}/></span><h3>Payment</h3><span className={`store-order-status ${paymentIntent?.state === 'confirmed' || isPaymentSucceeded(selected.payment_status) ? 'is-completed' : paymentIntent?.state === 'failed' ? 'is-cancelled' : 'is-new'}`}>{paymentIntent?.state === 'confirmed' || isPaymentSucceeded(selected.payment_status) ? 'Paid' : paymentIntent ? paymentStateLabel(paymentIntent.state) : selected.payment_status || 'Awaiting payment'}</span></div>
+            <p className="store-orders-payment-amount">{money(selected.total, selected.currency)}</p>
+            <p className="store-orders-muted">{paymentIntent?.provider_reference ? `M-Pesa receipt ${paymentIntent.provider_reference}` : paymentIntent?.failure_reason || (paymentIntent?.state === 'confirmed' || isPaymentSucceeded(selected.payment_status) ? 'Payment confirmed by M-Pesa.' : 'Payment is confirmed automatically after the customer enters their PIN.')}</p>
+            {!isPaymentSucceeded(selected.payment_status) && <div className="store-orders-payment-action">
               {paymentIntent?.state === 'confirmed' ? <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <Check size={15}/>} Record verified payment</button> : !paymentIntent || terminalPaymentStates.has(paymentIntent.state) ? <><label htmlFor="store-order-payment-phone">Customer M-Pesa number</label><input id="store-order-payment-phone" type="tel" autoComplete="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" disabled={paymentBusy}/><button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void sendPaymentPrompt(selected)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <Phone size={15}/>} Send M-Pesa prompt</button></> : <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id, true)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <RefreshCw size={15}/>} Check payment status</button>}
             </div>}
           </section>
-          <section className="store-orders-detail-section store-orders-actions"><h3>Next step</h3>{action ? <button type="button" className="store-orders-primary-action" disabled={savingName === selected.name} onClick={() => void updateStatus(selected, action.next)}>{savingName === selected.name ? <LoaderCircle size={15} className="store-orders-spin"/> : <action.icon size={15}/>} {savingName === selected.name ? 'Saving…' : action.label}</button> : <p className="store-orders-muted">This order is {status.toLocaleLowerCase()}.</p>}{status !== 'Cancelled' && status !== 'Completed' && <button type="button" className="store-orders-cancel-action" disabled={savingName === selected.name} onClick={() => void updateStatus(selected, 'Cancelled')}><X size={14}/> Cancel order</button>}<label className="store-orders-status-label" htmlFor="store-order-status">Set status</label><select id="store-order-status" value={status} disabled={savingName === selected.name} onChange={(event) => void updateStatus(selected, event.target.value as OrderStatus)}><option value="Submitted">New</option><option value="Processing">In progress</option><option value="Ready">Ready</option><option value="Completed">Completed</option><option value="Cancelled">Cancelled</option></select></section>
+          <section className="store-orders-detail-section store-orders-actions"><h3>Order progress</h3><p className="store-orders-progress-copy">Current stage: <b>{statusLabel(status)}</b></p>{action ? <button type="button" className="store-orders-primary-action" disabled={savingName === selected.name} onClick={() => void updateStatus(selected, action.next)}>{savingName === selected.name ? <LoaderCircle size={15} className="store-orders-spin"/> : <action.icon size={15}/>} {savingName === selected.name ? 'Saving…' : action.label}</button> : <p className="store-orders-muted">This order is {status.toLocaleLowerCase()}.</p>}{status !== 'Cancelled' && status !== 'Completed' && <button type="button" className="store-orders-cancel-action" disabled={savingName === selected.name} onClick={() => void updateStatus(selected, 'Cancelled')}><X size={14}/> Cancel order</button>}</section>
         </aside>
       </div>
     </section>
@@ -299,14 +313,19 @@ export default function StorefrontOrders() {
   return <section className="store-orders" aria-label="Storefront orders">
     <div className="store-orders-heading"><div><h2>Orders</h2><p>Review customer orders and keep their progress up to date.</p></div><button className="store-orders-refresh" onClick={() => void refresh(true)} disabled={loading || refreshing}><RefreshCw size={15} className={refreshing ? 'store-orders-spin' : ''}/> Refresh</button></div>
     {!loading && !error && orders.length > 0 && <>
-      <div className="store-orders-filter-row" role="group" aria-label="Filter orders">{filterOptions.map((option) => <button key={option.id} type="button" aria-pressed={filter === option.id} className={filter === option.id ? 'active' : ''} onClick={() => setFilter(option.id)}>{option.label}<span>{option.count}</span></button>)}</div>
+      <div className="store-orders-filter-row" role="group" aria-label="Filter orders by payment status">{filterOptions.map((option) => <button key={option.id} type="button" aria-pressed={filter === option.id} className={filter === option.id ? 'active' : ''} onClick={() => setFilter(option.id)}>{option.label}<span>{option.count}</span></button>)}</div>
       <label className="store-orders-search"><Search size={16}/><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search orders, customers, or items" aria-label="Search orders, customers, or items"/><kbd>⌕</kbd></label>
     </>}
-    {loading && <div className="store-orders-loading" role="status"><LoaderCircle size={18} className="store-orders-spin"/><span>Loading orders…</span></div>}
+    {loading && <div className="store-orders-skeleton" role="status" aria-label="Loading orders">{[0,1,2,3,4].map((row) => <div key={row}><i/><span/><span/><span/><b/></div>)}</div>}
     {error && <div className="store-orders-empty store-orders-empty-error"><h3>Orders didn’t load</h3><p>{error}</p><button className="secondary" onClick={() => void refresh()}>Try again</button></div>}
     {!loading && !error && orders.length === 0 && <div className="store-orders-empty"><span className="store-orders-empty-icon"><ShoppingBag size={20}/></span><h3>No orders yet</h3><p>New orders from your published storefront will appear here.</p></div>}
     {!loading && !error && orders.length > 0 && visibleOrders.length === 0 && <div className="store-orders-empty store-orders-no-results"><h3>No matching orders</h3><p>Try another search or choose a different status.</p><button className="secondary" onClick={() => { setQuery(''); setFilter('all') }}>Clear filters</button></div>}
-    {!loading && !error && pageOrders.length > 0 && <div className="store-orders-table-wrap"><table className="store-orders-table"><thead><tr>{([{ field: 'order', label: 'Order' }, { field: 'customer', label: 'Customer' }, { field: 'items', label: 'Items' }, { field: 'total', label: 'Total' }, { field: 'status', label: 'Status' }, { field: 'placed', label: 'Placed' }] as const).map(({ field, label }) => <th key={field} aria-sort={sort.field === field ? sort.descending ? 'descending' : 'ascending' : 'none'}><button type="button" className="store-orders-sort" onClick={() => toggleSort(field)}>{label}{sort.field === field && <span aria-hidden="true">{sort.descending ? ' ↓' : ' ↑'}</span>}</button></th>)}<th>Details</th></tr></thead><tbody>{pageOrders.map((order) => { const status = safeStatus(String(order.status || 'Submitted')); const items = asItems(order.items_json); const itemCount = items.reduce((total, item) => total + (Number(item.quantity) || 0), 0); return <tr key={order.name} tabIndex={0} aria-label={`Open order ${order.reference || order.name}`} onClick={() => setSelectedName(order.name)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedName(order.name) } }}><td><b>{order.reference || order.name}</b><small>{order.fulfilment_method || 'Fulfilment not set'}</small></td><td><b>{order.contact_name || 'Customer'}</b><small>{order.contact_phone || 'No phone provided'}</small></td><td>{itemCount} item{itemCount === 1 ? '' : 's'}</td><td className="store-orders-money">{money(order.total, order.currency)}</td><td><span className={`store-order-status ${statusClass(status)}`}>{statusLabel(status)}</span></td><td className="store-orders-date">{dateLabel(order.creation || order.modified)}</td><td><ChevronRight size={16}/></td></tr> })}</tbody></table><div className="store-orders-mobile-list">{pageOrders.map((order) => { const status = safeStatus(String(order.status || 'Submitted')); const items = asItems(order.items_json); const itemCount = items.reduce((total, item) => total + (Number(item.quantity) || 0), 0); return <button type="button" className="store-orders-mobile-card" key={order.name} onClick={() => setSelectedName(order.name)}><span className="store-orders-mobile-card-top"><b>{order.reference || order.name}</b><span className={`store-order-status ${statusClass(status)}`}>{statusLabel(status)}</span></span><span className="store-orders-mobile-customer">{order.contact_name || 'Customer'} · {itemCount} item{itemCount === 1 ? '' : 's'}</span><span className="store-orders-mobile-card-bottom"><b>{money(order.total, order.currency)}</b><small>{dateLabel(order.creation || order.modified)}</small><ChevronRight size={15}/></span></button> })}</div></div>}
+    {!loading && !error && pageOrders.length > 0 && <div className="store-orders-table-wrap">
+      <table className="store-orders-table"><thead><tr>{([{ field: 'order', label: 'Order' }, { field: 'customer', label: 'Customer' }, { field: 'items', label: 'Items' }, { field: 'total', label: 'Total' }, { field: 'status', label: 'Status' }, { field: 'placed', label: 'Placed' }] as const).map(({ field, label }) => <th key={field} aria-sort={sort.field === field ? sort.descending ? 'descending' : 'ascending' : 'none'}><button type="button" className="store-orders-sort" onClick={() => toggleSort(field)}>{label}{sort.field === field && <span aria-hidden="true">{sort.descending ? ' ↓' : ' ↑'}</span>}</button></th>)}<th>M-Pesa code</th><th>Details</th></tr></thead>
+        <tbody>{pageOrders.map((order) => { const status = safeStatus(String(order.status || 'Submitted')); const items = asItems(order.items_json); const itemCount = items.reduce((total, item) => total + (Number(item.quantity) || 0), 0); return <tr key={order.name} tabIndex={0} aria-label={`Open order ${order.reference || order.name}`} onClick={() => setSelectedName(order.name)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedName(order.name) } }}><td><b>{order.reference || order.name}</b><small>{order.fulfilment_method || 'Fulfilment not set'}</small></td><td><b>{order.contact_name || 'Customer'}</b><small>{order.contact_phone || 'No phone provided'}</small></td><td>{itemCount} item{itemCount === 1 ? '' : 's'}</td><td className="store-orders-money">{money(order.total, order.currency)}</td><td><span className={`store-order-status ${statusClass(status)}`}>{statusLabel(status)}</span></td><td className="store-orders-date">{dateLabel(order.creation || order.modified)}</td><td className="store-orders-code">{order.evidence || '—'}</td><td><ChevronRight size={16}/></td></tr> })}</tbody>
+      </table>
+      <div className="store-orders-mobile-list">{pageOrders.map((order) => { const status = safeStatus(String(order.status || 'Submitted')); const items = asItems(order.items_json); const itemCount = items.reduce((total, item) => total + (Number(item.quantity) || 0), 0); return <button type="button" className="store-orders-mobile-card" key={order.name} onClick={() => setSelectedName(order.name)}><span className="store-orders-mobile-card-top"><b>{order.reference || order.name}</b><span className={`store-order-status ${statusClass(status)}`}>{statusLabel(status)}</span></span><span className="store-orders-mobile-customer">{order.contact_name || 'Customer'} · {itemCount} item{itemCount === 1 ? '' : 's'}</span><span className="store-orders-mobile-card-bottom"><b>{money(order.total, order.currency)}</b><small>{dateLabel(order.creation || order.modified)}</small><ChevronRight size={15}/></span>{order.evidence && <span className="store-orders-mobile-code">M-Pesa code: {order.evidence}</span>}</button> })}</div>
+    </div>}
     {!loading && !error && pageOrders.length > 0 && <div className="store-orders-pagination"><p className="store-orders-count">Showing {page * TABLE_PAGE_SIZE + 1}–{Math.min((page + 1) * TABLE_PAGE_SIZE, visibleOrders.length)} of {visibleOrders.length} orders</p><div><button type="button" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}><ChevronLeft size={15}/> Previous</button><span>{page + 1} / {totalPages}</span><button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}>Next <ChevronRight size={15}/></button></div></div>}
   </section>
 }

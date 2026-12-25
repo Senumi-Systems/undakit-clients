@@ -43,6 +43,7 @@ const surveyQuestions: Question[] = [
   { id: 'q4', field: 'recommend_score', label: 'How likely are you to recommend us?', kind: 'nps', required: true },
   { id: 'q5', field: 'contact_email', label: 'Email for a follow-up', kind: 'email', required: false },
 ]
+type RouteDraft = { route?: string; form?: FormSummary; title?: string; questions?: Question[]; active?: boolean; acceptingResponses?: boolean }
 const slug = (text: string) => text.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'question'
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
 const phoneCountries = getCountries().map((code) => ({ code, name: regionNames.of(code) || code, callingCode: getCountryCallingCode(code) })).sort((a, b) => a.name.localeCompare(b.name))
@@ -161,15 +162,37 @@ function PublicForm({ route, questions, title, description, onSubmit }: { route:
 
 export default function App() {
   const publicRoute = new URLSearchParams(location.search).get('route') || (location.pathname.startsWith('/f/') ? `/${location.pathname.slice(3)}` : '')
+  const initialRouteParams = new URLSearchParams(location.search)
+  const accountRoute = initialRouteParams.get('account')
+  const formTabRoute = initialRouteParams.get('tab')
+  const routeDraft = (() => {
+    const route = initialRouteParams.get('form')
+    if (!route) return null
+    try {
+      const value = JSON.parse(sessionStorage.getItem('hoja-form-route-draft') || 'null') as RouteDraft | null
+      return value?.route === route && value.form ? value : null
+    } catch { return null }
+  })()
+  const writeRoute = (values: { workspace?: 'forms'|'storefront'; section?: string; account?: 'profile'|'billing'|null; form?: string|null; tab?: 'build'|'preview'|'share'|'responses' }) => {
+    const params = new URLSearchParams(location.search)
+    for (const key of ['workspace', 'section', 'account', 'form', 'tab']) params.delete(key)
+    if (values.workspace && values.workspace !== 'forms') params.set('workspace', values.workspace)
+    if (values.section) params.set('section', values.section)
+    if (values.account) params.set('account', values.account)
+    if (values.form) params.set('form', values.form)
+    if (values.tab) params.set('tab', values.tab)
+    history.pushState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`)
+  }
   const [forms, setForms] = useState<FormSummary[]>([])
-  const [storefrontOpen, setStorefrontOpen] = useState(false)
-  const [accountPage, setAccountPage] = useState<'profile'|'billing'|null>(null)
+  const [formsLoading, setFormsLoading] = useState(false)
+  const [storefrontOpen, setStorefrontOpenState] = useState(initialRouteParams.get('workspace') === 'storefront')
+  const [accountPage, setAccountPageState] = useState<'profile'|'billing'|null>(accountRoute === 'profile' || accountRoute === 'billing' ? accountRoute : null)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [workspaceUser, setWorkspaceUser] = useState<WorkspaceUser | null>(null)
-  const [selected, setSelected] = useState<FormSummary | null>(null)
-  const [tab, setTab] = useState<'build'|'preview'|'share'|'responses'>('build')
-  const [title, setTitle] = useState('Customer feedback')
-  const [questions, setQuestions] = useState(feedbackQuestions)
+  const [selected, setSelectedState] = useState<FormSummary | null>(routeDraft?.form || null)
+  const [tab, setTabState] = useState<'build'|'preview'|'share'|'responses'>(formTabRoute === 'preview' || formTabRoute === 'share' || formTabRoute === 'responses' ? formTabRoute : 'build')
+  const [title, setTitle] = useState(routeDraft?.title || routeDraft?.form?.label || 'Customer feedback')
+  const [questions, setQuestions] = useState<Question[]>(routeDraft?.questions || routeDraft?.form?.questions || feedbackQuestions)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [responses, setResponses] = useState<FormResponse[]>([])
@@ -179,8 +202,8 @@ export default function App() {
   const [copied, setCopied] = useState(false)
   const [externalEventId, setExternalEventId] = useState('')
   const [sharePathPrefix, setSharePathPrefix] = useState('')
-  const [active, setActive] = useState(false)
-  const [acceptingResponses, setAcceptingResponses] = useState(true)
+  const [active, setActive] = useState(Boolean(routeDraft?.active ?? routeDraft?.form?.active))
+  const [acceptingResponses, setAcceptingResponses] = useState(routeDraft?.acceptingResponses ?? routeDraft?.form?.acceptingResponses ?? true)
   const [publicInfo, setPublicInfo] = useState<{ title: string; questions: Question[]; acceptingResponses: boolean; publicPathPrefix: string } | null>(null)
   const [draggedQuestion, setDraggedQuestion] = useState<string | null>(null)
   const [orderAnnouncement, setOrderAnnouncement] = useState('')
@@ -188,6 +211,64 @@ export default function App() {
   const route = selected?.route || `/forms/${slug(title).replaceAll('_','-')}`
   const formTitle = selected?.label || title
   const wordCount = questions.length
+
+  const setSelected = (next: FormSummary | null) => {
+    setSelectedState(next)
+    if (!next) { try { sessionStorage.removeItem('hoja-form-route-draft') } catch { /* Route remains usable without draft storage. */ } }
+    writeRoute({ workspace: 'forms', form: next?.route || null, tab: next ? 'build' : undefined })
+  }
+  useEffect(() => {
+    if (!selected) return
+    try { sessionStorage.setItem('hoja-form-route-draft', JSON.stringify({ route: selected.route, form: selected, title, questions, active, acceptingResponses })) } catch { /* The current page remains usable if storage is unavailable. */ }
+  }, [selected, title, questions, active, acceptingResponses])
+  const setTab = (next: 'build'|'preview'|'share'|'responses') => {
+    setTabState(next)
+    if (selected) writeRoute({ workspace: 'forms', form: selected.route, tab: next })
+  }
+  const setStorefrontOpen = (next: boolean) => {
+    setStorefrontOpenState(next)
+    setAccountPageState(null)
+    setSelectedState(null)
+    writeRoute({ workspace: next ? 'storefront' : 'forms', section: next ? new URLSearchParams(location.search).get('section') || 'business' : undefined })
+  }
+  const setAccountPage = (next: 'profile'|'billing'|null) => {
+    setAccountPageState(next)
+    if (next) { setStorefrontOpenState(false); setSelectedState(null) }
+    writeRoute({ workspace: 'forms', account: next })
+  }
+  useEffect(() => {
+    const restore = () => {
+      const params = new URLSearchParams(location.search)
+      setStorefrontOpenState(params.get('workspace') === 'storefront')
+      const account = params.get('account')
+      setAccountPageState(account === 'profile' || account === 'billing' ? account : null)
+      const nextTab = params.get('tab')
+      setTabState(nextTab === 'preview' || nextTab === 'share' || nextTab === 'responses' ? nextTab : 'build')
+      const formRoute = params.get('form')
+      let draft: RouteDraft | null = null
+      try { draft = JSON.parse(sessionStorage.getItem('hoja-form-route-draft') || 'null') as RouteDraft | null } catch { draft = null }
+      const match = formRoute ? forms.find((form) => form.route === formRoute) || (draft?.route === formRoute ? draft.form : undefined) : undefined
+      setSelectedState(match || null)
+      if (match) {
+        setTitle(draft?.route === formRoute ? draft.title || match.label : match.label)
+        setQuestions(draft?.route === formRoute ? draft.questions || match.questions : match.questions)
+        setActive(draft?.route === formRoute ? Boolean(draft.active) : Boolean(match.active))
+        setAcceptingResponses(draft?.route === formRoute ? draft.acceptingResponses !== false : match.acceptingResponses !== false)
+      }
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [forms])
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const formRoute = params.get('form')
+    if (!formRoute) return
+    const match = forms.find((form) => form.route === formRoute)
+    if (match && selected?.route !== match.route) {
+      setSelectedState(match); setTitle(match.label); setQuestions(match.questions); setActive(Boolean(match.active)); setAcceptingResponses(match.acceptingResponses !== false)
+    }
+  }, [forms, selected?.route])
 
   useEffect(() => { if (!publicRoute) return; engine.publicView(publicRoute).then(({ view, public_path_prefix }) => { const comp = view.components?.find((item) => item.type === 'public_form'); const qs = JSON.parse(comp?.bindings.questions || '[]') as Question[]; setPublicInfo({ title: view.label, questions: qs, acceptingResponses: view.public_access?.allow_mutations !== false, publicPathPrefix: public_path_prefix || '' }); }).catch((cause) => setMessage(cause instanceof Error ? cause.message : 'This form could not be opened.')) }, [publicRoute])
   useEffect(() => {
@@ -200,7 +281,13 @@ export default function App() {
     })
     return () => { alive = false }
   }, [publicRoute])
-  useEffect(() => { if (publicRoute || authState !== 'signed_in') return; engine.listForms().then(setForms).catch((cause) => setMessage(cause instanceof Error ? cause.message : 'Connect to an Engine tenant to load and manage saved forms.')) }, [publicRoute, authState])
+  useEffect(() => {
+    if (publicRoute || authState !== 'signed_in') return
+    let alive = true
+    setFormsLoading(true)
+    engine.listForms().then((nextForms) => { if (alive) setForms(nextForms) }).catch((cause) => { if (alive) setMessage(cause instanceof Error ? cause.message : 'Connect to an Engine tenant to load and manage saved forms.') }).finally(() => { if (alive) setFormsLoading(false) })
+    return () => { alive = false }
+  }, [publicRoute, authState])
   const signOut = async () => {
     setAccountMenuOpen(false)
     try { await fetch('/api/cloud/auth/signout', { method: 'POST', credentials: 'include' }) } catch { /* Revoke the Engine session even if Cloud is unreachable. */ }
@@ -327,7 +414,7 @@ export default function App() {
     return <main className="public-page"><header className="respondent-brand"><span className="logo">h</span> Hoja</header>{publicInfo ? wrongWorkspaceLink ? <section className="closed-form"><span className="closed-mark"><Check size={20}/></span><p className="eyebrow">LINK NEEDS UPDATING</p><h1>This form link is missing its workspace</h1><p>Ask the form owner to copy a fresh link from Hoja. This link may open a different workspace.</p></section> : publicInfo.acceptingResponses ? <PublicForm route={publicRoute} title={publicInfo.title} description="" questions={publicQuestions} /> : <section className="closed-form"><span className="closed-mark"><Check size={20}/></span><p className="eyebrow">RESPONSES CLOSED</p><h1>This form is closed</h1><p>This form is no longer accepting responses. Thank you for your interest.</p></section> : <div className="loading">{message || 'Opening form…'}</div>}<footer>Powered by <b>Undakit</b></footer></main>
   }
 
-  if (authState === 'checking') return <main className="auth-page"><section className="auth-card" role="status"><span className="logo">u</span><h1>Checking your workspace</h1><p>Verifying your sign-in before opening Forms.</p></section></main>
+  if (authState === 'checking') return <main className="auth-page"><section className="auth-card auth-loading-card" role="status" aria-label="Loading workspace"><span className="logo">u</span><span className="skeleton-line skeleton-title"/><span className="skeleton-line skeleton-copy"/><span className="skeleton-line skeleton-copy short"/><span className="skeleton-block"/></section></main>
   if (authState === 'signed_out') {
     const returnTo = `${location.pathname}${location.search}`
     const loginUrl = `${sitePrefix()}/workspace/auth/login?returnTo=${encodeURIComponent(returnTo)}`
@@ -344,6 +431,6 @@ export default function App() {
       {tab === 'share' && <div className="share-panel"><div className="share-icon"><ArrowUpRight/></div><h2>{active ? acceptingResponses ? 'Your form is live' : 'Your form is closed' : 'Ready to share?'}</h2><p>{active ? acceptingResponses ? 'Your form is available and accepting responses.' : 'The link still opens, but new responses are blocked.' : 'Publish to make your form available to anyone with the link.'}</p>{active && <div className={`response-control ${acceptingResponses ? 'is-open' : 'is-closed'}`}><span><i/>{acceptingResponses ? 'Accepting responses' : 'Responses paused'}</span><button className="secondary" onClick={() => void toggleResponses()} disabled={loading}>{loading ? 'Updating…' : acceptingResponses ? 'Stop responses' : 'Reopen form'}</button></div>}<label className="event-id-field">External event ID <input value={externalEventId} maxLength={128} onChange={(event) => setExternalEventId(event.target.value)} placeholder="e.g. ticket_8f31 or order_2049"/><small>Responses from this link will carry this ID. Use an opaque ID, not a name, phone number, email, or other personal data.</small></label><div className="link-box"><span>{shareUrl() || 'Resolving this workspace’s secure form link…'}</span><button className="secondary" onClick={copyLink} disabled={!shareUrl()}><Copy size={15}/>{copied ? 'Copied' : 'Copy link'}</button></div><button className="primary publish" onClick={publish} disabled={loading}>{loading ? 'Saving…' : active ? 'Update' : 'Publish form'} <ArrowUpRight size={16}/></button><div className="share-channels" aria-label="Share form using a message app">{([{ id: 'email', label: 'Email', icon: Mail }, { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle }, { id: 'sms', label: 'SMS', icon: Smartphone }] as const).map(({ id, label, icon: Icon }) => active && acceptingResponses && shareUrl() ? <a className="secondary share-channel" key={id} href={channelShareTarget(id)} target={id === 'whatsapp' ? '_blank' : undefined} rel={id === 'whatsapp' ? 'noreferrer' : undefined}><Icon size={16}/>{label}</a> : <button className="secondary share-channel" key={id} disabled title={active ? 'Reopen this form before sharing it.' : 'Publish this form before sharing it.'}><Icon size={16}/>{label}</button>)}</div><p className="share-note">Email, WhatsApp and SMS open a message with your form link. Choose recipients and send from your own account. Channel tags help compare responses in analytics.</p></div>}
       {tab === 'responses' && <div className="responses-page"><div className="metric-row"><div className="metric"><span>Opened</span><strong>{funnel?.opened ?? '—'}</strong><small>Unique form sessions · 30 days</small></div><div className="metric"><span>Started</span><strong>{funnel?.started ?? '—'}</strong><small>First answer entered</small></div><div className="metric"><span>Submitted</span><strong>{funnel?.submitted ?? count}</strong><small>Confirmed by Engine</small></div><div className="metric"><span>Completion</span><strong>{funnel?.opened ? `${Math.round((funnel.submitted/funnel.opened)*100)}%` : '—'}</strong><small>Submitted / opened</small></div></div>{scoreInsights.length > 0 && <div className="score-insights">{scoreInsights.map((item) => <div className="score-insight" key={item.label}><span>{item.label}</span><strong>{item.value}</strong><small>{item.detail}</small></div>)}</div>}<div className="response-head"><div><h2>Responses</h2><p>Answers are available only to users with Engine read access.</p></div><button className="secondary" onClick={() => void exportCSV()} disabled={!responseTotal}><Download size={16}/> Export CSV</button></div>{responses.length ? <div className="response-table">{decodedResponses.map((row) => <button className="response-row" key={row.id} onClick={() => void openResponse(row)}><span className="response-date">{String(row.created_at || 'Response')}</span>{questions.slice(0,2).map((question) => <span key={question.id}>{String(row[question.field] ?? '—')}</span>)}</button>)}</div> : <div className="empty-responses"><MessageSquareText size={24}/><h3>No responses yet</h3><p>Share your form and answers will appear here.</p></div>}{selectedResponse && <div className="response-overlay" onClick={() => setSelectedResponse(null)}><section role="dialog" aria-modal="true" aria-labelledby="response-detail-title" className="response-detail" onClick={(event) => event.stopPropagation()}><button className="secondary close-detail" onClick={() => setSelectedResponse(null)}>Close</button><p className="eyebrow">SUBMITTED RESPONSE</p><h2 id="response-detail-title">Response {selectedResponse.id}</h2><p className="response-detail-date">{String(selectedResponse.created_at || '')}</p>{selectedResponse.url_context && Object.entries(selectedResponse.url_context).length > 0 && <section className="url-context"><h3>Link context</h3>{Object.entries(selectedResponse.url_context).map(([key, value]) => <div key={key}><b>{urlContextLabels[key] || key}</b><span>{value}</span></div>)}</section>}{questions.map((question) => { const answer = selectedResponse.answers?.[question.field]; return <div className="answer-detail" key={question.id}><b>{question.label}</b><p>{Array.isArray(answer) ? answer.join(', ') : String(answer ?? '—')}</p></div> })}</section></div>}</div>}
       {message && <div className="notice" role="status">{message}{message.startsWith('Sign in') && <a href={`${sitePrefix()}/workspace/auth/login`}>Sign in</a>}<button onClick={() => setMessage('')}>Dismiss</button></div>}
-      </> : <><div className="welcome"><div><p className="eyebrow">LISTEN, LEARN, IMPROVE</p><h1>Good questions lead to <em>better work.</em></h1><p>Collect feedback, welcome new customers, and learn what people need.</p></div><div className="welcome-art"><span className="art-card card-a">What should we improve?</span><span className="art-card card-b">★★★★★</span><span className="art-dot"/></div></div><section className="template-section"><div className="section-title"><div><h2>Start with a template</h2><p>A clear starting point, ready for your voice.</p></div><button className="text-button" onClick={() => createFrom('blank')}>Start from scratch <ChevronRight size={16}/></button></div><div className="template-grid"><button className="template-card feedback" onClick={() => createFrom('feedback')}><span className="template-mark"><MessageSquareText size={19}/></span><span className="template-category">CUSTOMER EXPERIENCE</span><b>Customer feedback</b><p>Learn what’s working and what could be better.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card onboarding" onClick={() => createFrom('onboarding')}><span className="template-mark"><Sparkles size={19}/></span><span className="template-category">GETTING STARTED</span><b>Customer onboarding</b><p>Welcome people and learn what they’re here to do.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card developer" onClick={() => createFrom('developer')}><span className="template-mark"><Lightbulb size={19}/></span><span className="template-category">DEVELOPER FEEDBACK</span><b>Bug reports and ideas</b><p>Collect reproducible issues, feature needs, and support questions.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card rsvp" onClick={() => createFrom('rsvp')}><span className="template-mark"><Check size={19}/></span><span className="template-category">EVENTS</span><b>Event RSVP</b><p>Collect attendance, guest count, and requests with one shareable link.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card survey" onClick={() => createFrom('survey')}><span className="template-mark"><ClipboardList size={19}/></span><span className="template-category">SURVEY</span><b>Product survey</b><p>Ask a few questions and follow up based on each person’s answer.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card blank" onClick={() => createFrom('blank')}><span className="template-mark"><Plus size={19}/></span><span className="template-category">YOUR OWN IDEA</span><b>Blank form</b><p>Start with one good question and build from there.</p><span className="template-start">Create a form <ArrowUpRight size={15}/></span></button></div></section><section className="forms-section"><div className="section-title"><div><h2>Your forms</h2><p>Drafts and published forms in this workspace.</p></div></div>{forms.length ? forms.map((form) => <button className="saved-form" key={form.name} onClick={() => {setSelected(form);setTitle(form.label);setQuestions(form.questions);setActive(Boolean(form.active));setAcceptingResponses(form.acceptingResponses !== false);setTab('build')}}><span className="saved-icon"><FilePlus2 size={17}/></span><b>{form.label}</b><span>{form.questions.length} questions</span><span className="route-chip">{form.route}</span><ChevronRight size={16}/></button>) : <div className="empty-list">{message ? 'Connect a tenant and the forms you create will show here.' : 'Your new forms will appear here.'}</div>}</section></>}
+      </> : <><div className="welcome"><div><p className="eyebrow">LISTEN, LEARN, IMPROVE</p><h1>Good questions lead to <em>better work.</em></h1><p>Collect feedback, welcome new customers, and learn what people need.</p></div><div className="welcome-art"><span className="art-card card-a">What should we improve?</span><span className="art-card card-b">★★★★★</span><span className="art-dot"/></div></div><section className="template-section"><div className="section-title"><div><h2>Start with a template</h2><p>A clear starting point, ready for your voice.</p></div><button className="text-button" onClick={() => createFrom('blank')}>Start from scratch <ChevronRight size={16}/></button></div><div className="template-grid"><button className="template-card feedback" onClick={() => createFrom('feedback')}><span className="template-mark"><MessageSquareText size={19}/></span><span className="template-category">CUSTOMER EXPERIENCE</span><b>Customer feedback</b><p>Learn what’s working and what could be better.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card onboarding" onClick={() => createFrom('onboarding')}><span className="template-mark"><Sparkles size={19}/></span><span className="template-category">GETTING STARTED</span><b>Customer onboarding</b><p>Welcome people and learn what they’re here to do.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card developer" onClick={() => createFrom('developer')}><span className="template-mark"><Lightbulb size={19}/></span><span className="template-category">DEVELOPER FEEDBACK</span><b>Bug reports and ideas</b><p>Collect reproducible issues, feature needs, and support questions.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card rsvp" onClick={() => createFrom('rsvp')}><span className="template-mark"><Check size={19}/></span><span className="template-category">EVENTS</span><b>Event RSVP</b><p>Collect attendance, guest count, and requests with one shareable link.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card survey" onClick={() => createFrom('survey')}><span className="template-mark"><ClipboardList size={19}/></span><span className="template-category">SURVEY</span><b>Product survey</b><p>Ask a few questions and follow up based on each person’s answer.</p><span className="template-start">Use template <ArrowUpRight size={15}/></span></button><button className="template-card blank" onClick={() => createFrom('blank')}><span className="template-mark"><Plus size={19}/></span><span className="template-category">YOUR OWN IDEA</span><b>Blank form</b><p>Start with one good question and build from there.</p><span className="template-start">Create a form <ArrowUpRight size={15}/></span></button></div></section><section className="forms-section"><div className="section-title"><div><h2>Your forms</h2><p>Drafts and published forms in this workspace.</p></div></div>{formsLoading ? <div className="forms-list-skeleton" role="status" aria-label="Loading forms">{[0,1,2].map((item) => <div className="form-row-skeleton" key={item}><span/><i/><b/><small/></div>)}</div> : forms.length ? forms.map((form) => <button className="saved-form" key={form.name} onClick={() => {setSelected(form);setTitle(form.label);setQuestions(form.questions);setActive(Boolean(form.active));setAcceptingResponses(form.acceptingResponses !== false);setTab('build')}}><span className="saved-icon"><FilePlus2 size={17}/></span><b>{form.label}</b><span>{form.questions.length} questions</span><span className="route-chip">{form.route}</span><ChevronRight size={16}/></button>) : <div className="empty-list">{message ? 'Connect a tenant and the forms you create will show here.' : 'Your new forms will appear here.'}</div>}</section></>}
       </>}</main></div>
 }

@@ -92,11 +92,27 @@ test('mobile workspace navigation and storefront screens fit a narrow viewport',
 
   await page.locator('.mobile-app-nav').getByRole('button', { name: 'Storefront' }).click()
   await expect(page.locator('.store-workspace-tabs')).toBeVisible()
+  const cataloguePicker = page.locator('.store-business-kind')
+  await expect(cataloguePicker.getByText('Starting catalogue')).toBeVisible()
+  const catalogueLayout = await cataloguePicker.evaluate((element) => {
+    const label = element.querySelector('p')!.getBoundingClientRect()
+    const buttons = Array.from(element.querySelectorAll('button')).map((button) => button.getBoundingClientRect())
+    return { display: getComputedStyle(element).display, labelBottom: label.bottom, buttons }
+  })
+  expect(catalogueLayout.display).toBe('grid')
+  expect(catalogueLayout.buttons).toHaveLength(3)
+  expect(catalogueLayout.buttons.every((button) => button.width >= 70 && button.height >= 48)).toBe(true)
+  expect(catalogueLayout.buttons.every((button) => button.top >= catalogueLayout.labelBottom)).toBe(true)
   await expect(page.locator('.top-actions')).not.toHaveClass(/has-create-action/)
   await expect(page.locator('.top-actions .connection')).toBeHidden()
   expect((await page.locator('.sidebar').boundingBox())?.y).toBe(0)
   expect(await hasNoHorizontalOverflow()).toBe(true)
   await page.setViewportSize({ width: 320, height: 720 })
+  const narrowButtons = await cataloguePicker.locator('button').evaluateAll((buttons) => buttons.map((button) => {
+    const rect = button.getBoundingClientRect()
+    return { width: rect.width, height: rect.height }
+  }))
+  expect(narrowButtons.every((button) => button.width >= 60 && button.height >= 48)).toBe(true)
   expect(await hasNoHorizontalOverflow()).toBe(true)
 })
 

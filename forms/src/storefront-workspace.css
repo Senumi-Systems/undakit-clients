@@ -453,4 +453,23 @@
   .store-orders-detail-heading { flex-wrap: wrap; }
   .store-orders-detail-section { padding: 15px; }
   .store-orders-primary-action,.store-orders-cancel-action { min-height: 44px; font-size: 12px; }
+  .store-business-kind {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    align-items: stretch;
+    gap: 8px;
+    margin: 18px 0;
+  }
+  .store-business-kind p {
+    grid-column: 1 / -1;
+    margin: 0 0 2px;
+    font-size: 13px;
+  }
+  .store-business-kind button {
+    min-width: 0;
+    min-height: 48px;
+    padding: 8px;
+    line-height: 1.25;
+    text-align: center;
+  }
 }

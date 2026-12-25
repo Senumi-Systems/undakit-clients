@@ -1,11 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function openWorkspace(page: Page, destination: 'home'|'forms'|'storefront' = 'storefront') {
+async function openWorkspace(page: Page, destination: 'home'|'forms'|'storefront' = 'storefront', existingStorefront = false) {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { data: { name: 'workspace-admin' } } }))
   await page.route('**/api/auth/logout', (route) => route.fulfill({ json: { message: 'logged out' } }))
   await page.route('**/api/cloud/auth/signout', (route) => route.fulfill({ json: { signed_out: true } }))
   await page.route('**/api/cloud/billing', (route) => route.fulfill({ json: { state: 'trial', billing_email: 'owner@example.test', workspaces_used: 1, plan: { name: 'Starter', currency: 'KES', monthly_price_minor: 0 }, invoices: [] } }))
-  await page.route('**/api/v1/public/resource/**', (route) => route.fulfill({ json: { data: [] } }))
+  await page.route('**/api/v1/public/resource/**', async (route) => {
+    const doctype = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1) || '')
+    const data = existingStorefront && doctype === 'Storefront Settings'
+      ? [{ name: 'settings', business_name: 'Existing Home Business', storefront_slug: 'existing-home-business', business_kind: 'general', status: 'published' }]
+      : []
+    return route.fulfill({ json: { data } })
+  })
   const views = new Map<string, Record<string, unknown>>()
   await page.route('**/api/v1/system/views**', async (route) => {
     const request = route.request()
@@ -40,8 +46,13 @@ async function openWorkspace(page: Page, destination: 'home'|'forms'|'storefront
     return route.fulfill({ status: 404, json: { error: { message: 'script not found' } } })
   })
   await page.route('**/api/v1/resource/**', (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { data: [] } })
     const doctype = new URL(route.request().url()).pathname.split('/').at(-1)
+    if (route.request().method() === 'GET') {
+      const data = existingStorefront && decodeURIComponent(doctype || '') === 'Storefront Settings'
+        ? [{ name: 'settings', business_name: 'Existing Home Business', storefront_slug: 'existing-home-business', business_kind: 'general', status: 'published' }]
+        : []
+      return route.fulfill({ json: { data } })
+    }
     return route.fulfill({ status: route.request().method() === 'POST' ? 201 : 200, json: { data: { name: `demo-${doctype}` } } })
   })
   await page.goto('/s/site-test/forms')
@@ -114,6 +125,12 @@ test('mobile workspace navigation and storefront screens fit a narrow viewport',
   }))
   expect(narrowButtons.every((button) => button.width >= 60 && button.height >= 48)).toBe(true)
   expect(await hasNoHorizontalOverflow()).toBe(true)
+})
+
+test('existing storefront hides the initial catalogue picker', async ({ page }) => {
+  await openWorkspace(page, 'storefront', true)
+  await expect(page.getByLabel('Business name')).toHaveValue('Existing Home Business')
+  await expect(page.locator('.store-business-kind')).toHaveCount(0)
 })
 
 async function mockPublishedStorefront(page: Page) {

@@ -1,5 +1,8 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+// Storefronts are selected at runtime by hostname. Import their styles in the
+// entry bundle so the page never paints before its route-specific CSS arrives.
+import './storefront.css'
 import { setResolvedStorefrontSlug, setResolvedStorefrontTenant } from './engine'
 import { storefrontSlugFromHostname } from './storefront-domain'
 import type { StorefrontSSRData } from './storefront'

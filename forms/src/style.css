@@ -140,10 +140,15 @@ body { color: var(--ink); background: #F4F5F7; font-family: 'IBM Plex Sans', sys
     padding: 10px 0 12px;
   }
   .top-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .top-actions.has-create-action {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "connection connection" "create account";
-    align-items: center;
     gap: 9px 10px;
   }
   .top-actions .connection { grid-area: connection; min-height: 18px; }
@@ -154,8 +159,9 @@ body { color: var(--ink); background: #F4F5F7; font-family: 'IBM Plex Sans', sys
     justify-content: center;
     white-space: nowrap;
   }
-  .top-actions .account-menu-wrap { grid-area: account; }
-  .account-menu-trigger { min-height: 44px; max-width: min(46vw, 190px); }
+  .top-actions.has-create-action .account-menu-wrap { grid-area: account; }
+  .top-actions:not(.has-create-action) .account-menu-wrap { margin-left: auto; }
+  .account-menu-trigger { min-height: 44px; max-width: min(58vw, 220px); }
   .welcome { margin: 18px auto 24px; padding: 20px; min-height: 0; }
   .welcome h1 { max-width: 15ch; font-size: clamp(28px, 7.5vw, 33px); line-height: 1.08; }
   .welcome p:not(.eyebrow) { font-size: 14px; line-height: 1.55; }

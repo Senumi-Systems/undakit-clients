@@ -48,7 +48,7 @@ const storefrontDocTypes = [
   {
     name: checkoutAttemptType, module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
     public_access: { enabled: true, allow_create: true, fields: ['name'], create_fields: ['flow_id', 'flow_version', 'cart_json', 'customer_answers_json'] },
-    fields: [field('reference', 'Data', 'Checkout Reference', { unique: true }), field('flow_id', 'Data', 'Customer Flow', { reqd: true }), field('flow_version', 'Int', 'Flow Version', { reqd: true }), field('cart_json', 'JSON', 'Submitted Cart', { reqd: true }), field('customer_answers_json', 'JSON', 'Customer Details', { reqd: true }), field('items_json', 'JSON', 'Priced Items'), field('amount', 'Currency', 'Amount'), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name'), field('contact_phone', 'Data', 'Contact Phone'), field('fulfilment_method', 'Data', 'Fulfilment Method'), field('fulfilment_address', 'Text', 'Fulfilment Address'), field('payment_method_id', 'Data', 'Receiving Method'), field('payment_purpose', 'Data', 'Payment Purpose'), field('payment_status', 'Select', 'Payment Status', { options: 'Awaiting Payment\nPaid\nPayment Failed\nPayment Cancelled\nPayment Expired', default: 'Awaiting Payment', in_list_view: true }), field('sales_order_id', 'Data', 'Sales Order'), field('status', 'Data', 'Status', { default: 'Awaiting Payment' })],
+    fields: [field('reference', 'Data', 'Checkout Reference', { unique: true }), field('flow_id', 'Data', 'Customer Flow', { reqd: true }), field('flow_version', 'Int', 'Customer Flow', { reqd: true }), field('cart_json', 'JSON', 'Submitted Cart', { reqd: true }), field('customer_answers_json', 'JSON', 'Customer Details', { reqd: true }), field('items_json', 'JSON', 'Priced Items'), field('amount', 'Currency', 'Amount'), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name'), field('contact_phone', 'Data', 'Contact Phone'), field('fulfilment_method', 'Data', 'Fulfilment Method'), field('fulfilment_address', 'Text', 'Fulfilment Address'), field('payment_method_id', 'Data', 'Receiving Method'), field('payment_purpose', 'Data', 'Payment Purpose'), field('provider_reference', 'Data', 'M-Pesa code'), field('payment_status', 'Select', 'Payment Status', { options: 'Awaiting Payment\nPaid\nPayment Failed\nPayment Cancelled\nPayment Expired', default: 'Awaiting Payment', in_list_view: true }), field('sales_order_id', 'Data', 'Sales Order'), field('status', 'Data', 'Status', { default: 'Awaiting Payment' })],
   },
   {
     name: 'Sales Order', module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
@@ -141,7 +141,9 @@ var paymentState = doc.payment_status === "Paid" ? "Succeeded" : (doc.payment_st
 var order = existing.length ? existing[0] : null;
 if (order) {
   if (order.payment_status !== paymentState) {
-    undakit.saveDoc("Sales Order", { name: order.name, payment_status: paymentState });
+    undakit.saveDoc("Sales Order", { name: order.name, payment_status: paymentState, evidence: doc.provider_reference || order.evidence || "" });
+  } else if (doc.provider_reference && order.evidence !== doc.provider_reference) {
+    undakit.saveDoc("Sales Order", { name: order.name, evidence: doc.provider_reference });
   }
   if (doc.sales_order_id !== order.name) {
     undakit.saveDoc("Checkout Attempt", { name: doc.name, sales_order_id: order.name });
@@ -149,7 +151,7 @@ if (order) {
   return { doc: doc };
 }
 try {
-  order = undakit.createDoc("Sales Order", { reference: "ORD-" + doc.name, checkout_attempt_id: doc.name, source_record: doc.name, flow_id: doc.flow_id, flow_version: doc.flow_version, cart_json: doc.cart_json, customer_answers_json: doc.customer_answers_json, items_json: doc.items_json, total: doc.amount, currency: doc.currency, contact_name: doc.contact_name || "", contact_phone: doc.contact_phone || "", fulfilment_method: doc.fulfilment_method || "", fulfilment_address: doc.fulfilment_address || "", payment_status: paymentState, status: "Submitted" });
+  order = undakit.createDoc("Sales Order", { reference: "ORD-" + doc.name, checkout_attempt_id: doc.name, source_record: doc.name, flow_id: doc.flow_id, flow_version: doc.flow_version, cart_json: doc.cart_json, customer_answers_json: doc.customer_answers_json, items_json: doc.items_json, total: doc.amount, currency: doc.currency, contact_name: doc.contact_name || "", contact_phone: doc.contact_phone || "", fulfilment_method: doc.fulfilment_method || "", fulfilment_address: doc.fulfilment_address || "", payment_status: paymentState, evidence: doc.provider_reference || "", status: "Submitted" });
 } catch (error) {
   var raced = undakit.getList("Sales Order", { filters: { checkout_attempt_id: doc.name }, orderBy: "name asc", limit: 1 });
   if (!raced.length) throw error;

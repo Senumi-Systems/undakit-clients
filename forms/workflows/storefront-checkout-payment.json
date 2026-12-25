@@ -1,6 +1,6 @@
 {
   "id": "storefront-checkout-payment",
-  "version": 1,
+  "version": 2,
   "entry": "await-payment",
   "trigger": {
     "kind": "record.created",
@@ -13,6 +13,7 @@
       "wait": {
         "event_type": "undakit.payment.outcome",
         "correlation_field": "source_id",
+        "capture_fields": ["provider_reference"],
         "outcome_field": "state",
         "outcome_routes": {
           "confirmed": "paid",
@@ -36,7 +37,8 @@
           "initial_state": "Awaiting Payment",
           "transition_action": "Confirm payment",
           "from": "Awaiting Payment",
-          "to": "Paid"
+          "to": "Paid",
+          "signal_field_mappings": { "provider_reference": "provider_reference" }
         },
         "next": "complete"
       }

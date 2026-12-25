@@ -12,3 +12,20 @@ export function storefrontSlugFromHostname(hostname: string): string {
   }
   return ''
 }
+
+/** Stable, unique slug shared by storefront links and server-rendered product routes. */
+export function storefrontProductSlug(productID: string, merchantSlug?: string, productName?: string): string {
+  const readable = (merchantSlug || productName || 'product')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 72)
+  const stableID = productID.trim()
+  return `${readable || 'product'}--${stableID}`
+}
+
+export function storefrontProductPath(productID: string, merchantSlug?: string, productName?: string): string {
+  return `/products/${encodeURIComponent(storefrontProductSlug(productID, merchantSlug, productName))}`
+}

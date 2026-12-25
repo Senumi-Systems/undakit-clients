@@ -9,12 +9,20 @@ map $http_cookie $undakit_cookies_without_site {
     "~*^(.*?)(?:^|;[[:space:]]*)undakit_site=[^;]*(.*)$" "$1$2";
 }
 
+# Ask Cloud to resolve every non-reserved hostname so custom domains work too.
+# Unknown hosts fall back to the SPA via the renderer's 418 miss response.
+map $host $hoja_storefront_subdomain {
+    default 1;
+    ~*^(?:mradiafrica\.com|hoja\.app|www\.mradiafrica\.com|app\.mradiafrica\.com|api\.mradiafrica\.com|auth\.mradiafrica\.com|admin\.mradiafrica\.com|dashboard\.mradiafrica\.com|help\.mradiafrica\.com|status\.mradiafrica\.com|cdn\.mradiafrica\.com|kora\.mradiafrica\.com|cloud\.mradiafrica\.com|engine\.mradiafrica\.com|localhost|127\.0\.0\.1)$ "";
+}
+
 server {
     listen 8080;
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
     server_tokens off;
+    error_page 418 = @hoja_spa;
 
     resolver 127.0.0.11 ipv6=off valid=30s;
     set $undakit_engine_url ${UNDAKIT_ENGINE_URL};
@@ -33,6 +41,22 @@ server {
         access_log off;
         default_type text/plain;
         return 200 "ok\n";
+    }
+
+    # PostHog's write-only project token is public client configuration. Keep
+    # it runtime-injected so operators can set it in Dokploy without a rebuild.
+    location = /hoja-runtime-config.js {
+        default_type application/javascript;
+        add_header Cache-Control "no-store" always;
+        return 200 "window.__HOJA_ANALYTICS_CONFIG__ = { posthogProjectKey: '${HOJA_POSTHOG_PROJECT_KEY}', posthogApiHost: '${HOJA_POSTHOG_API_HOST}' };\n";
+    }
+
+    # Social preview artwork is generated from the published store/product.
+    location = /_hoja-preview.svg {
+        if ($hoja_storefront_subdomain != "") {
+            rewrite ^ /__hoja_render last;
+        }
+        return 404;
     }
 
     location ^~ /assets/ {
@@ -117,9 +141,32 @@ server {
         add_header Cache-Control "no-cache";
     }
 
+    # Published tenant hostnames need per-store HTML for crawlers and clients
+    # without JavaScript. Keep app, marketing, and path-based tenant routes on
+    # the static SPA fallback below.
+    location = /__hoja_render {
+        internal;
+        proxy_intercept_errors on;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Hoja-Original-URI $request_uri;
+        proxy_pass http://127.0.0.1:3001/render;
+    }
+
+    location @hoja_spa {
+        try_files /index.html =404;
+        add_header Cache-Control "no-cache" always;
+    }
+
     # Hoja routes such as /signup, /login, /verify, /s/:tenant/forms, and /shop/:slug
-    # are handled by the client router.
+    # are handled by the client router. Tenant storefront hosts first go through
+    # the published-store renderer; it returns real branded 404s for unknown paths.
     location / {
+        if ($hoja_storefront_subdomain != "") {
+            rewrite ^ /__hoja_render last;
+        }
         try_files $uri $uri/ /index.html;
     }
 }

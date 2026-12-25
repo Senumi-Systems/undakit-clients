@@ -50,31 +50,52 @@ describe('forms Engine adapter', () => {
   })
 
   it('sets up the public checkout View and publishes the workflow only once', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { version_id: 'view-v1' } }), { status: 201 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { status: 'ok' } }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { status: 'succeeded' } }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { definition_id: 'storefront-checkout-payment', version: 1 } }), { status: 201 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { version_id: 'view-v1' } }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { status: 'ok' } }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ definition_id: 'storefront-checkout-payment', version: 1 }] }), { status: 200 }))
+    let checkoutViewExists = false
+    let checkoutWorkflowExists = false
+    const capturedRequests: Array<{ url: string; init: RequestInit }> = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://forms.test')
+      const method = init?.method || 'GET'
+      capturedRequests.push({ url: `${url.pathname}${url.search}`, init: init ?? {} })
+      if (url.pathname === '/api/v1/system/views' && method === 'GET') {
+        return Response.json({ data: checkoutViewExists ? [{ name: 'storefront-public-checkout' }] : [] })
+      }
+      if (url.pathname === '/api/v1/system/views' && method === 'POST') {
+        checkoutViewExists = true
+        return Response.json({ data: { version_id: 'view-v1' } }, { status: 201 })
+      }
+      if (url.pathname === '/api/v1/system/views/storefront-public-checkout' && method === 'PUT') {
+        return Response.json({ data: { version_id: 'view-v2' } })
+      }
+      if (/^\/api\/v1\/system\/config\/versions\/view-v\d+\/activate$/.test(url.pathname)) {
+        return Response.json({ data: { status: 'ok' } })
+      }
+      if (url.pathname === '/api/v2/workflow-definitions' && method === 'GET') {
+        return Response.json({ data: checkoutWorkflowExists ? [{ definition_id: 'storefront-checkout-payment', version: 2 }] : [] })
+      }
+      if (url.pathname === '/api/v2/workflow-definitions/preview' && method === 'POST') {
+        return Response.json({ data: { status: 'succeeded' } })
+      }
+      if (url.pathname === '/api/v2/workflow-definitions' && method === 'POST') {
+        checkoutWorkflowExists = true
+        return Response.json({ data: { definition_id: 'storefront-checkout-payment', version: 2 } }, { status: 201 })
+      }
+      return Response.json({ error: { message: `Unexpected test request: ${method} ${url.pathname}` } }, { status: 404 })
+    })
     vi.stubGlobal('fetch', fetchMock)
     await engine.ensureStorefrontCheckoutView()
     await engine.ensureStorefrontCheckoutView()
-    const workflowPosts = fetchMock.mock.calls.filter(([url, init]) => url === '/api/v2/workflow-definitions' && init?.method === 'POST')
+    const workflowPosts = capturedRequests.filter(({ url, init }) => url === '/api/v2/workflow-definitions' && init.method === 'POST')
     expect(workflowPosts).toHaveLength(1)
-    expect(workflowPosts[0][1].headers.get('Idempotency-Key')).toBe('storefront-checkout-payment-v1')
-    expect(JSON.parse(workflowPosts[0][1].body).steps[0].wait.outcome_routes).toMatchObject({ confirmed: 'paid', failed: 'failed', cancelled: 'cancelled', expired: 'expired' })
-    const previewPost = fetchMock.mock.calls.find(([url, init]) => url === '/api/v2/workflow-definitions/preview' && init?.method === 'POST')
+    expect(new Headers(workflowPosts[0].init.headers).get('Idempotency-Key')).toBe('storefront-checkout-payment-v2')
+    expect(JSON.parse(String(workflowPosts[0].init.body)).steps[0].wait.outcome_routes).toMatchObject({ confirmed: 'paid', failed: 'failed', cancelled: 'cancelled', expired: 'expired' })
+    const previewPost = capturedRequests.find(({ url, init }) => url === '/api/v2/workflow-definitions/preview' && init.method === 'POST')
     expect(previewPost).toBeDefined()
-    expect(JSON.parse(previewPost![1].body).record).toEqual({})
-    const viewPost = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/system/views' && init?.method === 'POST')
+    expect(JSON.parse(String(previewPost!.init.body)).record).toEqual({})
+    const viewPost = capturedRequests.find(({ url, init }) => url === '/api/v1/system/views' && init.method === 'POST')
     expect(viewPost).toBeDefined()
-    expect(JSON.parse(viewPost![1].body).components[0].type).toBe('payment_panel')
-    expect(JSON.parse(viewPost![1].body).components[0].actions[0].type).toBe('create_transaction')
+    expect(JSON.parse(String(viewPost!.init.body)).components[0].type).toBe('payment_panel')
+    expect(JSON.parse(String(viewPost!.init.body)).components[0].actions[0].type).toBe('create_transaction')
   })
 
   it('keeps the active Engine tenant in local storefront links from the unscoped dev workspace', () => {

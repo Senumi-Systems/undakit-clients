@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getCountries, getCountryCallingCode, parsePhoneNumberFromString } from 'libphonenumber-js'
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Check, ChevronRight, ClipboardList, Copy, CreditCard, Download, Eye, FilePlus2, GripVertical, Lightbulb, LogOut, Mail, MessageCircle, MessageSquareText, Plus, Send, Settings2, Smartphone, Sparkles, Store, Trash2, UserRound } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Check, ChevronRight, ClipboardList, Copy, CreditCard, Download, Eye, FilePlus2, GripVertical, House, Lightbulb, LogOut, Mail, MessageCircle, MessageSquareText, Plus, Send, Settings2, Smartphone, Sparkles, Store, Trash2, UserRound } from 'lucide-react'
 import StorefrontWorkspace from './storefront-workspace'
 import AccountWorkspace from './account'
 import { engine, EngineError, RESPONSE_DOCTYPE, sitePrefix, type FormResponse, type FormSummary, type Question, type QuestionKind, type WorkspaceUser } from './engine'
@@ -173,7 +173,7 @@ export default function App() {
       return value?.route === route && value.form ? value : null
     } catch { return null }
   })()
-  const writeRoute = (values: { workspace?: 'forms'|'storefront'; section?: string; account?: 'profile'|'billing'|null; form?: string|null; tab?: 'build'|'preview'|'share'|'responses' }) => {
+  const writeRoute = (values: { workspace?: 'home'|'forms'|'storefront'; section?: string; account?: 'profile'|'billing'|null; form?: string|null; tab?: 'build'|'preview'|'share'|'responses' }) => {
     const params = new URLSearchParams(location.search)
     for (const key of ['workspace', 'section', 'account', 'form', 'tab']) params.delete(key)
     if (values.workspace && values.workspace !== 'forms') params.set('workspace', values.workspace)
@@ -185,7 +185,10 @@ export default function App() {
   }
   const [forms, setForms] = useState<FormSummary[]>([])
   const [formsLoading, setFormsLoading] = useState(false)
+  const [homeOpen, setHomeOpenState] = useState(initialRouteParams.get('workspace') === 'home' || (!initialRouteParams.has('workspace') && !initialRouteParams.has('form') && !accountRoute))
   const [storefrontOpen, setStorefrontOpenState] = useState(initialRouteParams.get('workspace') === 'storefront')
+  const [homeStorefrontStatus, setHomeStorefrontStatus] = useState<'loading'|'published'|'not_published'|'unavailable'>('loading')
+  const [recentFormNames, setRecentFormNames] = useState<string[]>([])
   const [accountPage, setAccountPageState] = useState<'profile'|'billing'|null>(accountRoute === 'profile' || accountRoute === 'billing' ? accountRoute : null)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [workspaceUser, setWorkspaceUser] = useState<WorkspaceUser | null>(null)
@@ -208,11 +211,14 @@ export default function App() {
   const [draggedQuestion, setDraggedQuestion] = useState<string | null>(null)
   const [orderAnnouncement, setOrderAnnouncement] = useState('')
   const [authState, setAuthState] = useState<'checking'|'signed_in'|'signed_out'|'unavailable'>(publicRoute ? 'signed_in' : 'checking')
+  const recentFormStorageKey = workspaceUser?.name ? `hoja.recent-forms.v1:${workspaceUser.name}` : ''
+  const recentForms = recentFormNames.map((name) => forms.find((form) => form.name === name)).filter((form): form is FormSummary => Boolean(form)).slice(0, 3)
   const route = selected?.route || `/forms/${slug(title).replaceAll('_','-')}`
   const formTitle = selected?.label || title
   const wordCount = questions.length
 
   const setSelected = (next: FormSummary | null) => {
+    setHomeOpenState(false)
     setSelectedState(next)
     if (!next) { try { sessionStorage.removeItem('hoja-form-route-draft') } catch { /* Route remains usable without draft storage. */ } }
     writeRoute({ workspace: 'forms', form: next?.route || null, tab: next ? 'build' : undefined })
@@ -226,12 +232,29 @@ export default function App() {
     if (selected) writeRoute({ workspace: 'forms', form: selected.route, tab: next })
   }
   const setStorefrontOpen = (next: boolean) => {
+    setHomeOpenState(false)
     setStorefrontOpenState(next)
     setAccountPageState(null)
     setSelectedState(null)
     writeRoute({ workspace: next ? 'storefront' : 'forms', section: next ? new URLSearchParams(location.search).get('section') || 'business' : undefined })
   }
+  const openStorefrontSection = (section: string) => {
+    setHomeOpenState(false)
+    setStorefrontOpenState(true)
+    setAccountPageState(null)
+    setSelectedState(null)
+    writeRoute({ workspace: 'storefront', section })
+  }
+  const setHomeOpen = (next: boolean) => {
+    setHomeOpenState(next)
+    if (!next) return
+    setStorefrontOpenState(false)
+    setAccountPageState(null)
+    setSelectedState(null)
+    writeRoute({ workspace: 'home' })
+  }
   const setAccountPage = (next: 'profile'|'billing'|null) => {
+    setHomeOpenState(false)
     setAccountPageState(next)
     if (next) { setStorefrontOpenState(false); setSelectedState(null) }
     writeRoute({ workspace: 'forms', account: next })
@@ -239,12 +262,13 @@ export default function App() {
   useEffect(() => {
     const restore = () => {
       const params = new URLSearchParams(location.search)
-      setStorefrontOpenState(params.get('workspace') === 'storefront')
       const account = params.get('account')
+      const formRoute = params.get('form')
+      setHomeOpenState(params.get('workspace') === 'home' || (!params.has('workspace') && !formRoute && !account))
+      setStorefrontOpenState(params.get('workspace') === 'storefront')
       setAccountPageState(account === 'profile' || account === 'billing' ? account : null)
       const nextTab = params.get('tab')
       setTabState(nextTab === 'preview' || nextTab === 'share' || nextTab === 'responses' ? nextTab : 'build')
-      const formRoute = params.get('form')
       let draft: RouteDraft | null = null
       try { draft = JSON.parse(sessionStorage.getItem('hoja-form-route-draft') || 'null') as RouteDraft | null } catch { draft = null }
       const match = formRoute ? forms.find((form) => form.route === formRoute) || (draft?.route === formRoute ? draft.form : undefined) : undefined
@@ -288,6 +312,30 @@ export default function App() {
     engine.listForms().then((nextForms) => { if (alive) setForms(nextForms) }).catch((cause) => { if (alive) setMessage(cause instanceof Error ? cause.message : 'Connect to an Engine tenant to load and manage saved forms.') }).finally(() => { if (alive) setFormsLoading(false) })
     return () => { alive = false }
   }, [publicRoute, authState])
+  useEffect(() => {
+    if (authState !== 'signed_in') return
+    let current = true
+    setHomeStorefrontStatus('loading')
+    engine.publicRecords('Storefront Settings', 1).then((records) => {
+      if (current) setHomeStorefrontStatus(records.length ? 'published' : 'not_published')
+    }).catch(() => { if (current) setHomeStorefrontStatus('unavailable') })
+    return () => { current = false }
+  }, [authState])
+  useEffect(() => {
+    if (!recentFormStorageKey) return
+    try {
+      const stored = JSON.parse(localStorage.getItem(recentFormStorageKey) || '[]') as unknown
+      setRecentFormNames(Array.isArray(stored) ? stored.filter((name): name is string => typeof name === 'string').slice(0, 8) : [])
+    } catch { setRecentFormNames([]) }
+  }, [recentFormStorageKey])
+  useEffect(() => {
+    if (!selected || !recentFormStorageKey) return
+    setRecentFormNames((current) => {
+      const next = [selected.name, ...current.filter((name) => name !== selected.name)].slice(0, 8)
+      try { localStorage.setItem(recentFormStorageKey, JSON.stringify(next)) } catch { /* Recent links are optional. */ }
+      return next
+    })
+  }, [selected?.name, recentFormStorageKey])
   const signOut = async () => {
     setAccountMenuOpen(false)
     try { await fetch('/api/cloud/auth/signout', { method: 'POST', credentials: 'include' }) } catch { /* Revoke the Engine session even if Cloud is unreachable. */ }
@@ -422,9 +470,10 @@ export default function App() {
   }
   if (authState === 'unavailable') return <main className="auth-page"><section className="auth-card"><span className="logo">h</span><p className="eyebrow">HOJA BY UNDAKIT</p><h1>Workspace unavailable</h1><p>{message || 'We could not verify your workspace session.'}</p><button className="primary auth-login" onClick={() => location.reload()}>Try again</button></section></main>
 
-  return <div className="app-shell"><aside className="sidebar"><div className="brand"><span className="logo">h</span><span>Undakit <b>Hoja</b></span></div><div className="nav-label">WORKSPACE</div><button className={`nav${storefrontOpen ? '' : ' active'}`} onClick={() => { setAccountPage(null); setStorefrontOpen(false) }}><FilePlus2 size={17}/> Forms <span>{forms.length}</span></button><button className={`nav${storefrontOpen ? ' active' : ''}`} onClick={() => { setAccountPage(null); setStorefrontOpen(true) }}><Store size={17}/> Storefront</button><button className="sidebar-bottom sidebar-account" onClick={() => { setAccountPage('profile'); setStorefrontOpen(false) }}><span className="avatar">{(workspaceUser?.full_name || workspaceUser?.name || workspaceUser?.email || 'A').slice(0, 1).toUpperCase()}</span><span><b>{workspaceUser?.full_name || workspaceUser?.name || 'Your account'}</b><small>{workspaceUser?.email || 'Profile and billing'}</small></span><Settings2 size={17}/></button></aside>
-    <main className="main"><header className="topbar"><div><span>Workspace</span><ChevronRight size={14}/><b>{accountPage ? accountPage === 'billing' ? 'Billing' : 'Profile' : storefrontOpen ? 'Storefront' : selected ? formTitle : 'Forms'}</b></div><div className="top-actions"><span className="connection"><i/> Engine connected</span>{!storefrontOpen && !accountPage && <button className="primary" onClick={() => createFrom('blank')}><Plus size={16}/> New form</button>}<div className="account-menu-wrap"><button className="account-menu-trigger secondary" aria-label="Account menu" aria-expanded={accountMenuOpen} onClick={() => setAccountMenuOpen((open) => !open)}><UserRound size={15}/><span>{workspaceUser?.full_name || workspaceUser?.name || 'Account'}</span></button>{accountMenuOpen && <div className="account-menu" role="menu"><button role="menuitem" onClick={() => { setAccountPage('profile'); setAccountMenuOpen(false); setStorefrontOpen(false) }}><UserRound size={15}/> Profile</button><button role="menuitem" onClick={() => { setAccountPage('billing'); setAccountMenuOpen(false); setStorefrontOpen(false) }}><CreditCard size={15}/> Billing</button><button role="menuitem" onClick={() => void signOut()}><LogOut size={15}/> Sign out</button></div>}</div></div></header>
-      {accountPage ? <AccountWorkspace page={accountPage} onPage={setAccountPage} onBack={() => setAccountPage(null)}/> : storefrontOpen ? <StorefrontWorkspace/> : <>
+  return <div className="app-shell"><aside className="sidebar"><div className="brand"><span className="logo">h</span><span>Undakit <b>Hoja</b></span></div><div className="nav-label">WORKSPACE</div><button className={`nav${homeOpen ? ' active' : ''}`} onClick={() => setHomeOpen(true)}><House size={17}/> Home</button><button className={`nav${!homeOpen && !storefrontOpen ? ' active' : ''}`} onClick={() => { setAccountPage(null); setStorefrontOpen(false) }}><FilePlus2 size={17}/> Forms <span>{forms.length}</span></button><button className={`nav${storefrontOpen ? ' active' : ''}`} onClick={() => { setAccountPage(null); setStorefrontOpen(true) }}><Store size={17}/> Storefront</button><button className="sidebar-bottom sidebar-account" onClick={() => { setAccountPage('profile'); setStorefrontOpen(false) }}><span className="avatar">{(workspaceUser?.full_name || workspaceUser?.name || workspaceUser?.email || 'A').slice(0, 1).toUpperCase()}</span><span><b>{workspaceUser?.full_name || workspaceUser?.name || 'Your account'}</b><small>{workspaceUser?.email || 'Profile and billing'}</small></span><Settings2 size={17}/></button></aside>
+    <nav className="mobile-app-nav" aria-label="Hoja apps"><button className={homeOpen ? 'active' : ''} aria-current={homeOpen ? 'page' : undefined} onClick={() => setHomeOpen(true)}><House size={18}/>Home</button><button className={!homeOpen && !storefrontOpen && !accountPage ? 'active' : ''} aria-current={!homeOpen && !storefrontOpen && !accountPage ? 'page' : undefined} onClick={() => { setAccountPage(null); setStorefrontOpen(false) }}><FilePlus2 size={18}/>Forms</button><button className={storefrontOpen ? 'active' : ''} aria-current={storefrontOpen ? 'page' : undefined} onClick={() => { setAccountPage(null); setStorefrontOpen(true) }}><Store size={18}/>Storefront</button></nav>
+    <main className="main"><header className="topbar"><div><span>Workspace</span><ChevronRight size={14}/><b>{accountPage ? accountPage === 'billing' ? 'Billing' : 'Profile' : homeOpen ? 'Home' : storefrontOpen ? 'Storefront' : selected ? formTitle : 'Forms'}</b></div><div className="top-actions"><span className="connection"><i/> Engine connected</span>{!homeOpen && !storefrontOpen && !accountPage && <button className="primary" onClick={() => createFrom('blank')}><Plus size={16}/> New form</button>}<div className="account-menu-wrap"><button className="account-menu-trigger secondary" aria-label="Account menu" aria-expanded={accountMenuOpen} onClick={() => setAccountMenuOpen((open) => !open)}><UserRound size={15}/><span>{workspaceUser?.full_name || workspaceUser?.name || 'Account'}</span></button>{accountMenuOpen && <div className="account-menu" role="menu"><button role="menuitem" onClick={() => { setAccountPage('profile'); setAccountMenuOpen(false); setStorefrontOpen(false) }}><UserRound size={15}/> Profile</button><button role="menuitem" onClick={() => { setAccountPage('billing'); setAccountMenuOpen(false); setStorefrontOpen(false) }}><CreditCard size={15}/> Billing</button><button role="menuitem" onClick={() => void signOut()}><LogOut size={15}/> Sign out</button></div>}</div></div></header>
+      {accountPage ? <AccountWorkspace page={accountPage} onPage={setAccountPage} onBack={() => setAccountPage(null)}/> : homeOpen ? <section className="apps-home" aria-labelledby="apps-home-title"><div className="apps-home-intro"><p className="eyebrow">HOJA WORKSPACE</p><h1 id="apps-home-title">What would you like to work on?</h1><p>Choose an app. Switch whenever you need.</p></div><section className="apps-home-section" aria-labelledby="apps-home-section-title"><div className="apps-home-section-heading"><h2 id="apps-home-section-title">Your apps</h2><span>2 apps</span></div><div className="apps-home-grid"><button className="apps-home-card" onClick={() => { setAccountPageState(null); setStorefrontOpen(false) }}><span className="apps-home-icon"><FilePlus2 size={21}/></span><span className="apps-home-label">FORMS</span><h3>Ask questions. Learn from answers.</h3><p>Build forms and review answers.</p><span className="apps-home-open">Open Forms <ArrowUpRight size={16}/></span></button><button className="apps-home-card" onClick={() => setStorefrontOpen(true)}><span className="apps-home-icon"><Store size={21}/></span><span className="apps-home-label">STOREFRONT</span><h3>Show what you sell. Manage orders.</h3><p>Publish products and manage orders.</p><span className={`apps-home-status ${homeStorefrontStatus}`}>{homeStorefrontStatus === 'loading' ? 'Checking status' : homeStorefrontStatus === 'published' ? 'Published' : homeStorefrontStatus === 'not_published' ? 'Not published' : 'Status unavailable'}</span><span className="apps-home-open">Open Storefront <ArrowUpRight size={16}/></span></button></div></section><section className="apps-home-quick" aria-label="Quick actions"><span>Quick actions</span><button onClick={() => createFrom('blank')}><Plus size={15}/>New form</button><button onClick={() => openStorefrontSection(homeStorefrontStatus === 'published' ? 'products' : 'business')}><Plus size={15}/>{homeStorefrontStatus === 'published' ? 'Add product' : homeStorefrontStatus === 'not_published' ? 'Set up Storefront' : 'Open Storefront'}</button></section>{recentForms.length > 0 && <section className="apps-home-recent" aria-labelledby="apps-home-recent-title"><div className="apps-home-section-heading"><h2 id="apps-home-recent-title">Recent forms</h2><button onClick={() => { setAccountPageState(null); setStorefrontOpen(false) }}>All forms <ArrowUpRight size={14}/></button></div><div className="apps-home-recent-list">{recentForms.map((form) => <button key={form.name} onClick={() => { setSelected(form); setTitle(form.label); setQuestions(form.questions); setActive(Boolean(form.active)); setAcceptingResponses(form.acceptingResponses !== false); setTab('build') }}><span className="saved-icon"><FilePlus2 size={16}/></span><b>{form.label}</b><small>{form.questions.length} questions</small><span className={`apps-home-form-state ${form.active ? 'published' : ''}`}>{form.active ? 'Published' : 'Draft'}</span><ChevronRight size={15}/></button>)}</div></section>}</section> : storefrontOpen ? <StorefrontWorkspace/> : <>
       {selected ? <><section className="editor-heading"><button className="back" onClick={() => setSelected(null)}><ArrowLeft size={16}/> All forms</button><div className="heading-row"><div><input className="title-input" value={title === 'Customer feedback' && selected ? selected.label : title} onChange={(event) => setTitle(event.target.value)} aria-label="Form title"/><p>Make it easy for people to tell you what matters.</p></div><div className="heading-actions"><span className={`status ${active ? 'published' : ''}`}><i/>{active ? 'Published' : 'Draft'}</span>{active && !acceptingResponses && <span className="status paused"><i/>Not accepting inputs</span>}<button className="secondary" onClick={save} disabled={loading}>Save draft</button><button className="primary" onClick={publish} disabled={loading}>{active ? 'Update' : 'Publish'}</button></div></div><div className="tabs">{(['build','preview','share','responses'] as const).map((item) => <button key={item} className={tab === item ? 'selected' : ''} onClick={() => setTab(item)}>{item === 'build' ? 'Build' : item === 'preview' ? 'Preview' : item === 'share' ? 'Share' : `Responses${count ? ` · ${count}` : ''}`}</button>)}</div></section>
       {tab === 'build' && <div className="builder"><section className="question-list"><div className="section-title"><div><h2>Questions</h2><p>{wordCount} questions · about 1 min</p></div><button className="secondary" onClick={() => setQuestions([...questions, { id: `q${Date.now()}`, field: `question_${questions.length + 1}`, label: 'New question', kind: 'short_text', required: false }])}><Plus size={15}/> Add question</button></div><p className="sr-only" aria-live="polite">{orderAnnouncement}</p>{questions.map((question,index) => <article className={`question-edit${draggedQuestion === question.id ? ' dragging' : ''}`} key={question.id} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); dropQuestion(question.id) }}><div className="question-order"><button className="icon-button drag-handle" draggable aria-label={`Drag ${question.label} to reorder`} title="Drag to reorder" onDragStart={(event) => { setDraggedQuestion(question.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', question.id) }} onDragEnd={() => setDraggedQuestion(null)}><GripVertical size={16}/></button><span className="q-index">{String(index+1).padStart(2,'0')}</span><button className="icon-button" aria-label={`Move ${question.label} up`} title="Move up" disabled={index === 0} onClick={() => moveQuestion(question.id, -1)}><ArrowUp size={15}/></button><button className="icon-button" aria-label={`Move ${question.label} down`} title="Move down" disabled={index === questions.length - 1} onClick={() => moveQuestion(question.id, 1)}><ArrowDown size={15}/></button></div><div className="q-edit-body"><input className="question-label" aria-label={`Question label ${index + 1}`} value={question.label} onChange={(event) => updateQuestion(question.id,{ label:event.target.value,field:slug(event.target.value) })}/><div className="q-controls"><select aria-label={`Question type for ${question.label}`} value={question.kind} onChange={(event) => updateQuestion(question.id,{kind:event.target.value as QuestionKind, url_prefill:['short_text','single_choice'].includes(event.target.value) ? question.url_prefill : false, options:['single_choice','multi_choice'].includes(event.target.value) ? question.options || ['Option 1','Option 2'] : undefined})}>{kinds.map((kind) => <option key={kind.kind} value={kind.kind}>{kind.label}</option>)}</select><label className="toggle"><input type="checkbox" checked={question.required} onChange={(event) => updateQuestion(question.id,{required:event.target.checked})}/> Required</label>{['short_text','single_choice'].includes(question.kind) && <label className="toggle"><input type="checkbox" aria-label={`Allow URL prefill for ${question.label}`} checked={Boolean(question.url_prefill)} onChange={(event) => updateQuestion(question.id,{url_prefill:event.target.checked})}/> URL prefill</label>}{question.url_prefill && <small className="logic-help">Use prefill_{question.field}=value in the link. Avoid personal information in URL values.</small>}<button className="icon-button remove-question" aria-label={`Remove ${question.label}`} title="Remove question" onClick={() => setQuestions(questions.filter((item) => item.id !== question.id))}><Trash2 size={16}/></button></div>{question.options && <input className="options-input" value={question.options.join(', ')} onChange={(event) => updateQuestion(question.id,{ options:event.target.value.split(',').map((option) => option.trim()) })} aria-label="Comma-separated choices"/>}<div className="logic-control"><label>Show when<select aria-label={`Show condition for ${question.label}`} value={question.visible_if ? JSON.stringify([question.visible_if.field, question.visible_if.equals]) : ''} onChange={(event) => { if (!event.target.value) { updateQuestion(question.id, { visible_if: undefined }); return } const [field, equals] = JSON.parse(event.target.value) as [string, string]; updateQuestion(question.id, { visible_if: { field, equals } }) }}><option value="">Always show</option>{questions.slice(0, index).filter((source) => ['single_choice', 'rating', 'nps'].includes(source.kind)).flatMap((source) => conditionValues(source).map((option) => <option key={`${source.field}:${option}`} value={JSON.stringify([source.field, option])}>{source.label}: {option}</option>))}</select></label>{questions.slice(0, index).filter((source) => ['single_choice', 'rating', 'nps'].includes(source.kind)).length === 0 && <small className="logic-help">Add an earlier choice, rating, or NPS question to create a condition.</small>}</div></div></article>)}<button className="add-line" onClick={() => setQuestions([...questions, { id:`q${Date.now()}`,field:`question_${questions.length+1}`,label:'New question',kind:'short_text',required:false }])}><Plus size={16}/> Add another question</button></section><aside className="builder-help"><div className="tip-mark"><Sparkles size={17}/></div><h3>Keep it human</h3><p>Short forms get more thoughtful answers. Ask only what helps you take the next step.</p><div className="tip-rule"/><p className="helper">Responses are stored in your Engine tenant. Public submission rules are enforced by Engine.</p></aside></div>}
       {tab === 'preview' && <div className="preview-wrap"><PublicForm route="" title={formTitle} description="We’d love to hear how things are going." questions={questions} onSubmit={async () => { setMessage('Preview only. Save and publish to collect real responses.') }}/></div>}

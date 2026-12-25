@@ -37,6 +37,7 @@ function csrf(): string {
 const devStorefrontSitesKey = 'hoja-dev-storefront-sites-v1'
 let activeDevStorefrontSlug = ''
 let resolvedStorefrontTenantPrefix = ''
+let resolvedStorefrontSlug = ''
 
 export function sitePrefix(): string {
   const match = location.pathname.match(/^\/s\/([^/]+)/)
@@ -55,6 +56,15 @@ export function sitePrefix(): string {
 export function setResolvedStorefrontTenant(tenantId: string): void {
   const id = tenantId.trim()
   resolvedStorefrontTenantPrefix = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(id) ? `/s/${encodeURIComponent(id)}` : ''
+}
+
+/** Store the Cloud-resolved public slug before mounting a custom-domain storefront. */
+export function setResolvedStorefrontSlug(slug: string): void {
+  resolvedStorefrontSlug = /^[a-z0-9][a-z0-9-]{0,62}$/.test(slug.trim().toLowerCase()) ? slug.trim().toLowerCase() : ''
+}
+
+export function getResolvedStorefrontSlug(): string {
+  return resolvedStorefrontSlug
 }
 
 export function currentTenantID(): string {

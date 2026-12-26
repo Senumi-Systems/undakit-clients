@@ -44,14 +44,30 @@ const money = (amount: unknown, currency = 'KES') => {
   catch { return `${currency} ${value.toLocaleString()}` }
 }
 const dateLabel = (value: unknown) => {
-  if (typeof value !== 'string' || !value) return 'Date unavailable'
+  if (typeof value !== 'string' || !value) return ''
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 const safeStatus = (value: string): OrderStatus => ['Submitted', 'Processing', 'Ready', 'Completed', 'Cancelled'].includes(value) ? value as OrderStatus : 'Submitted'
 const terminalPaymentStates = new Set(['confirmed', 'failed', 'cancelled', 'expired'])
 const paymentStateLabel = (state: string) => ({ created: 'Starting', submitting: 'Sending prompt', pending: 'Waiting for customer', unknown: 'Status not confirmed', confirmed: 'Payment verified', failed: 'Payment failed', cancelled: 'Prompt cancelled', expired: 'Prompt expired' }[state] || 'Status not confirmed')
 const isPaymentSucceeded = (status?: string) => status === 'Succeeded' || status === 'Paid'
+const orderPaymentLabel = (intent: PaymentIntent | null, status?: string) => {
+  if (intent) return paymentStateLabel(intent.state)
+  if (isPaymentSucceeded(status)) return 'Paid'
+  if (status === 'Failed') return 'Payment failed'
+  if (status === 'Cancelled') return 'Payment cancelled'
+  if (status === 'Expired') return 'Prompt expired'
+  return 'Awaiting payment'
+}
+const orderPaymentClass = (intent: PaymentIntent | null, status?: string) => {
+  if (intent?.state === 'confirmed' || isPaymentSucceeded(status)) return 'is-completed'
+  if (intent?.state === 'failed' || status === 'Failed') return 'is-cancelled'
+  if (intent?.state === 'pending' || intent?.state === 'submitting' || !intent) return 'is-pending'
+  return 'is-new'
+}
+const standardAnswerKeys = new Set(['contact_name', 'contact_phone', 'contact_email', 'delivery_method', 'fulfilment_method', 'fulfillment_method', 'address', 'fulfilment_address', 'fulfillment_address'])
+const humanizeAnswerKey = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
 const normalizeKenyanPhone = (value: string) => {
   let digits = value.trim().replace(/[^\d+]/g, '')
   if (digits.startsWith('+')) digits = digits.slice(1)
@@ -194,6 +210,7 @@ export default function StorefrontOrders() {
   const selectedAnswers = selected ? asObject(selected.customer_answers_json) : {}
   const selectedFlow = selected ? flows.find((flow) => flow.flow_id === selected.flow_id && Number(flow.flow_version) === Number(selected.flow_version)) : undefined
   const answerLabels = new Map(asFields(selectedFlow?.fields_json).map((field) => [field.id, field.label]))
+  const additionalAnswers = Object.entries(selectedAnswers).filter(([key]) => !standardAnswerKeys.has(key.toLowerCase()))
 
   const updateStatus = async (order: Order, nextStatus: OrderStatus) => {
     if (safeStatus(String(order.status || 'Submitted')) === nextStatus) return
@@ -282,29 +299,46 @@ export default function StorefrontOrders() {
   if (selected) {
     const status = safeStatus(String(selected.status || 'Submitted'))
     const action = nextAction(status)
+    const paymentLabel = orderPaymentLabel(paymentIntent, selected.payment_status)
+    const paymentClass = orderPaymentClass(paymentIntent, selected.payment_status)
+    const receivedAt = dateLabel(selected.creation || selected.modified)
+    const promptLabel = `Send ${money(selected.total, selected.currency)} prompt`
+    const paymentMessage = paymentIntent?.state === 'pending'
+      ? 'Prompt sent. Waiting for the customer to enter their PIN.'
+      : paymentIntent?.state === 'submitting' || paymentIntent?.state === 'created'
+        ? 'Sending the M-Pesa prompt. Check the status before trying again.'
+        : paymentIntent?.state === 'confirmed' || isPaymentSucceeded(selected.payment_status)
+          ? 'Payment verified by M-Pesa.'
+          : paymentIntent?.state === 'failed'
+            ? 'Payment was not confirmed. You can retry with this number or change it.'
+            : paymentIntent?.state === 'cancelled'
+              ? 'The customer cancelled the prompt. You can send another.'
+              : paymentIntent?.state === 'expired'
+                ? 'The prompt expired. You can send another.'
+                : paymentIntent?.state === 'unknown'
+                  ? 'Payment status is not confirmed yet. Check again before taking action.'
+                  : 'No M-Pesa prompt has been sent for this order yet.'
     return <section className="store-orders" aria-label="Order details">
-      <div className="store-orders-detail-top"><button className="store-orders-back" onClick={() => { setSelectedName(''); setActionError('') }}><ArrowLeft size={16}/> Back to orders</button><button className="store-orders-refresh" disabled={refreshing} onClick={() => void refresh(true)} aria-label="Refresh orders"><RefreshCw size={15} className={refreshing ? 'store-orders-spin' : ''}/> Refresh</button></div>
-      <div className="store-orders-detail-heading"><div><p className="store-orders-kicker">ORDER DETAILS</p><h2>{selected.reference || selected.name}</h2><p>{dateLabel(selected.creation || selected.modified)}</p></div><span className={`store-order-status ${statusClass(status)}`}>{statusLabel(status)}</span></div>
+      <div className="store-orders-detail-top"><button className="store-orders-back" onClick={() => { setSelectedName(''); setActionError('') }}><ArrowLeft size={16}/> Back to orders</button><button className="store-orders-refresh store-orders-detail-refresh" disabled={refreshing} onClick={() => void refresh(true)} aria-label="Refresh order"><RefreshCw size={15} className={refreshing ? 'store-orders-spin' : ''}/></button></div>
+      <div className="store-orders-detail-heading"><div><p className="store-orders-kicker">ORDER DETAILS</p><h2>{selected.reference || selected.name}</h2>{receivedAt && <p>{receivedAt}</p>}</div><div className="store-orders-detail-statuses"><span className={`store-order-status ${statusClass(status)}`}>Order · {statusLabel(status)}</span><span className={`store-order-status ${paymentClass}`}>Payment · {paymentLabel}</span></div></div>
       {actionError && <p className="store-orders-error" role="alert">{actionError}</p>}
       <div className="store-orders-detail-grid">
         <article className="store-orders-detail-main">
-          <section className="store-orders-detail-section"><div className="store-orders-section-heading"><h3>Items</h3><span>{selectedItems.reduce((total, item) => total + (Number(item.quantity) || 0), 0)} total</span></div>
+          <section className="store-orders-detail-section store-orders-items-section"><div className="store-orders-section-heading"><h3>Items</h3><span>{selectedItems.reduce((total, item) => total + (Number(item.quantity) || 0), 0)} item{selectedItems.reduce((total, item) => total + (Number(item.quantity) || 0), 0) === 1 ? '' : 's'}</span></div>
             {selectedItems.length ? <div className="store-orders-items">{selectedItems.map((item, index) => <div className="store-orders-item" key={`${item.product_id || item.name}-${index}`}><span className="store-orders-item-mark"><ShoppingBag size={16}/></span><span className="store-orders-item-name"><b>{item.name || 'Item'}</b><small>{item.pack_label || 'Standard'} · Qty {Number(item.quantity) || 0}</small></span><span className="store-orders-item-price">{money(item.line_total, selected.currency)}</span></div>)}</div> : <p className="store-orders-muted">No item details were saved for this order.</p>}
             <div className="store-orders-total"><span>Total</span><b>{money(selected.total, selected.currency)}</b></div>
           </section>
-          {Object.keys(selectedAnswers).length > 0 && <section className="store-orders-detail-section"><h3>Customer answers</h3><dl className="store-orders-answers">{Object.entries(selectedAnswers).map(([key, value]) => <div key={key}><dt>{answerLabels.get(key) || key.replaceAll('_', ' ')}</dt><dd>{typeof value === 'string' || typeof value === 'number' ? String(value) : JSON.stringify(value)}</dd></div>)}</dl></section>}
+          {additionalAnswers.length > 0 && <section className="store-orders-detail-section store-orders-additional-section"><h3>Additional details</h3><dl className="store-orders-answers">{additionalAnswers.map(([key, value]) => <div key={key}><dt>{answerLabels.get(key) || humanizeAnswerKey(key)}</dt><dd>{typeof value === 'string' || typeof value === 'number' ? String(value) : JSON.stringify(value)}</dd></div>)}</dl></section>}
         </article>
         <aside className="store-orders-detail-aside">
-          <section className="store-orders-detail-section"><h3>Customer</h3><p className="store-orders-customer-name">{selected.contact_name || String(selectedAnswers.contact_name || 'Customer')}</p>{selected.contact_phone && <a className="store-orders-phone" href={`tel:${encodeURIComponent(selected.contact_phone)}`}><Phone size={14}/>{selected.contact_phone}</a>}</section>
-          <section className="store-orders-detail-section"><h3>Fulfilment</h3><p>{selected.fulfilment_method || 'Not specified'}</p>{selected.fulfilment_address && <p className="store-orders-muted">{selected.fulfilment_address}</p>}</section>
-          <section className="store-orders-detail-section store-orders-payment-card"><div className="store-orders-payment-heading"><span className="store-orders-payment-icon"><WalletCards size={16}/></span><h3>Payment</h3><span className={`store-order-status ${paymentIntent?.state === 'confirmed' || isPaymentSucceeded(selected.payment_status) ? 'is-completed' : paymentIntent?.state === 'failed' ? 'is-cancelled' : 'is-new'}`}>{paymentIntent?.state === 'confirmed' || isPaymentSucceeded(selected.payment_status) ? 'Paid' : paymentIntent ? paymentStateLabel(paymentIntent.state) : selected.payment_status || 'Awaiting payment'}</span></div>
-            <p className="store-orders-payment-amount">{money(selected.total, selected.currency)}</p>
-            <p className="store-orders-muted">{paymentIntent?.provider_reference ? `M-Pesa receipt ${paymentIntent.provider_reference}` : paymentIntent?.failure_reason || (paymentIntent?.state === 'confirmed' || isPaymentSucceeded(selected.payment_status) ? 'Payment confirmed by M-Pesa.' : 'Payment is confirmed automatically after the customer enters their PIN.')}</p>
+          <section className="store-orders-detail-section store-orders-customer-section"><h3>Customer</h3><p className="store-orders-customer-name">{selected.contact_name || String(selectedAnswers.contact_name || 'Customer')}</p>{selected.contact_phone && <a className="store-orders-phone" href={`tel:${encodeURIComponent(selected.contact_phone)}`}><Phone size={14}/>{selected.contact_phone}</a>}<div className="store-orders-fulfilment"><b>Fulfilment</b><span>{selected.fulfilment_method || String(selectedAnswers.delivery_method || 'Not specified')}</span>{selected.fulfilment_address && <small>{selected.fulfilment_address}</small>}</div></section>
+          <section className="store-orders-detail-section store-orders-payment-card"><div className="store-orders-payment-heading"><span className="store-orders-payment-icon"><WalletCards size={16}/></span><h3>Payment</h3></div>
+            <p className="store-orders-muted">{paymentIntent?.provider_reference ? `M-Pesa receipt ${paymentIntent.provider_reference}` : paymentIntent?.failure_reason || paymentMessage}</p>
             {!isPaymentSucceeded(selected.payment_status) && <div className="store-orders-payment-action">
-              {paymentIntent?.state === 'confirmed' ? <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <Check size={15}/>} Record verified payment</button> : !paymentIntent || terminalPaymentStates.has(paymentIntent.state) ? <><label htmlFor="store-order-payment-phone">Customer M-Pesa number</label><input id="store-order-payment-phone" type="tel" autoComplete="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" disabled={paymentBusy}/><button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void sendPaymentPrompt(selected)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <Phone size={15}/>} Send M-Pesa prompt</button></> : <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id, true)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <RefreshCw size={15}/>} Check payment status</button>}
+              {paymentIntent?.state === 'confirmed' ? <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <Check size={15}/>} Record verified payment</button> : !paymentIntent || terminalPaymentStates.has(paymentIntent.state) ? <><label htmlFor="store-order-payment-phone">Customer M-Pesa number</label><input id="store-order-payment-phone" type="tel" autoComplete="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" disabled={paymentBusy}/><button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void sendPaymentPrompt(selected)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <WalletCards size={15}/>} {promptLabel}</button></> : <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id, true)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <RefreshCw size={15}/>} Check payment status</button>}
             </div>}
           </section>
-          <section className="store-orders-detail-section store-orders-actions"><h3>Order progress</h3><p className="store-orders-progress-copy">Current stage: <b>{statusLabel(status)}</b></p>{action ? <button type="button" className="store-orders-primary-action" disabled={savingName === selected.name} onClick={() => void updateStatus(selected, action.next)}>{savingName === selected.name ? <LoaderCircle size={15} className="store-orders-spin"/> : <action.icon size={15}/>} {savingName === selected.name ? 'Saving…' : action.label}</button> : <p className="store-orders-muted">This order is {status.toLocaleLowerCase()}.</p>}{status !== 'Cancelled' && status !== 'Completed' && <button type="button" className="store-orders-cancel-action" disabled={savingName === selected.name} onClick={() => void updateStatus(selected, 'Cancelled')}><X size={14}/> Cancel order</button>}</section>
+          <section className="store-orders-detail-section store-orders-actions"><h3>Next step</h3>{action ? <button type="button" className={`store-orders-primary-action ${isPaymentSucceeded(selected.payment_status) ? '' : 'is-secondary'}`} disabled={savingName === selected.name} onClick={() => void updateStatus(selected, action.next)}>{savingName === selected.name ? <LoaderCircle size={15} className="store-orders-spin"/> : <action.icon size={15}/>} {savingName === selected.name ? 'Saving…' : action.label}</button> : <p className="store-orders-muted">This order is {status.toLocaleLowerCase()}.</p>}{status !== 'Cancelled' && status !== 'Completed' && <button type="button" className="store-orders-cancel-action" disabled={savingName === selected.name} onClick={() => { if (window.confirm(`Cancel order ${selected.reference || selected.name}?`)) void updateStatus(selected, 'Cancelled') }}><X size={14}/> Cancel order</button>}</section>
         </aside>
       </div>
     </section>

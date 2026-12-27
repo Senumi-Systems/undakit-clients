@@ -6,6 +6,7 @@ const settingsType = 'Storefront Settings'
 const productType = 'Storefront Product'
 const flowType = 'Customer Flow'
 const checkoutAttemptType = 'Checkout Attempt'
+const storefrontCustomerType = 'Storefront Customer'
 
 const field = (fieldname: string, fieldtype: string, label: string, extra: Record<string, unknown> = {}) => ({ fieldname, fieldtype, label, ...extra })
 const normalizeJson = (value: unknown): unknown => {
@@ -48,12 +49,16 @@ const storefrontDocTypes = [
   {
     name: checkoutAttemptType, module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
     public_access: { enabled: true, allow_create: true, fields: ['name', 'reference', 'amount', 'currency', 'contact_phone', 'purchase_reference', 'payment_status', 'sales_order_id'], create_fields: ['flow_id', 'flow_version', 'cart_json', 'customer_answers_json', 'purchase_token', 'purchase_reference'] },
-    fields: [field('reference', 'Data', 'Checkout Reference', { unique: true }), field('purchase_token', 'Data', 'Purchase Group'), field('purchase_reference', 'Data', 'Purchase Reference'), field('flow_id', 'Data', 'Customer Flow', { reqd: true }), field('flow_version', 'Int', 'Customer Flow', { reqd: true }), field('cart_json', 'JSON', 'Submitted Cart', { reqd: true }), field('customer_answers_json', 'JSON', 'Customer Details', { reqd: true }), field('items_json', 'JSON', 'Priced Items'), field('amount', 'Currency', 'Amount'), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name'), field('contact_phone', 'Data', 'Contact Phone'), field('fulfilment_method', 'Data', 'Fulfilment Method'), field('fulfilment_address', 'Text', 'Fulfilment Address'), field('payment_method_id', 'Data', 'Receiving Method'), field('payment_purpose', 'Data', 'Payment Purpose'), field('provider_reference', 'Data', 'M-Pesa code'), field('payment_status', 'Select', 'Payment Status', { options: 'Awaiting Payment\nPaid\nPayment Failed\nPayment Cancelled\nPayment Expired', default: 'Awaiting Payment', in_list_view: true }), field('sales_order_id', 'Data', 'Sales Order'), field('status', 'Data', 'Status', { default: 'Awaiting Payment' })],
+    fields: [field('reference', 'Data', 'Checkout Reference', { unique: true }), field('purchase_token', 'Data', 'Purchase Group'), field('purchase_reference', 'Data', 'Purchase Reference'), field('flow_id', 'Data', 'Customer Flow', { reqd: true }), field('flow_version', 'Int', 'Customer Flow', { reqd: true }), field('cart_json', 'JSON', 'Submitted Cart', { reqd: true }), field('customer_answers_json', 'JSON', 'Customer Details', { reqd: true }), field('items_json', 'JSON', 'Priced Items'), field('amount', 'Currency', 'Amount'), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name'), field('contact_phone', 'Data', 'Contact Phone'), field('contact_email', 'Data', 'Contact Email'), field('fulfilment_method', 'Data', 'Fulfilment Method'), field('fulfilment_address', 'Text', 'Fulfilment Address'), field('payment_method_id', 'Data', 'Receiving Method'), field('payment_purpose', 'Data', 'Payment Purpose'), field('provider_reference', 'Data', 'M-Pesa code'), field('payment_status', 'Select', 'Payment Status', { options: 'Awaiting Payment\nPaid\nPayment Failed\nPayment Cancelled\nPayment Expired', default: 'Awaiting Payment', in_list_view: true }), field('sales_order_id', 'Data', 'Sales Order'), field('status', 'Data', 'Status', { default: 'Awaiting Payment' })],
   },
   {
     name: 'Sales Order', module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
     public_access: { enabled: true, allow_create: false, fields: ['reference'], create_fields: [] },
-    fields: [field('reference', 'Data', 'Order Reference', { reqd: true, unique: true, in_list_view: true }), field('purchase_token', 'Data', 'Purchase Group', { unique: true }), field('checkout_attempt_id', 'Data', 'Checkout Attempt', { unique: true }), field('source_record', 'Data', 'Source Record'), field('flow_id', 'Data', 'Customer Flow'), field('flow_version', 'Int', 'Flow Version'), field('cart_json', 'JSON', 'Submitted Cart'), field('customer_answers_json', 'JSON', 'Customer Details'), field('items_json', 'JSON', 'Purchased Items', { reqd: true }), field('total', 'Currency', 'Total', { reqd: true, in_list_view: true }), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name', { in_list_view: true }), field('contact_phone', 'Data', 'Contact Phone'), field('fulfilment_method', 'Select', 'Fulfilment Method', { options: 'Pickup\nDelivery', in_list_view: true }), field('fulfilment_address', 'Text', 'Delivery Address'), field('payment_status', 'Select', 'Payment Status', { options: 'Pending\nSucceeded\nFailed\nRefunded', default: 'Succeeded', in_list_view: true }), field('assignee', 'Data', 'Assignee'), field('evidence', 'Text', 'Evidence'), field('status', 'Data', 'Status', { default: 'Submitted', in_list_view: true })],
+    fields: [field('reference', 'Data', 'Order Reference', { reqd: true, unique: true, in_list_view: true }), field('purchase_token', 'Data', 'Purchase Group', { unique: true }), field('checkout_attempt_id', 'Data', 'Checkout Attempt', { unique: true }), field('source_record', 'Data', 'Source Record'), field('flow_id', 'Data', 'Customer Flow'), field('flow_version', 'Int', 'Customer Flow'), field('cart_json', 'JSON', 'Submitted Cart'), field('customer_answers_json', 'JSON', 'Customer Details'), field('items_json', 'JSON', 'Purchased Items', { reqd: true }), field('total', 'Currency', 'Total', { reqd: true, in_list_view: true }), field('currency', 'Data', 'Currency', { default: 'KES' }), field('contact_name', 'Data', 'Contact Name', { in_list_view: true }), field('contact_phone', 'Data', 'Contact Phone'), field('contact_email', 'Data', 'Contact Email'), field('customer_id', 'Data', 'Customer'), field('customer_match_status', 'Data', 'Customer Match Status'), field('fulfilment_method', 'Select', 'Fulfilment Method', { options: 'Pickup\nDelivery', in_list_view: true }), field('fulfilment_address', 'Text', 'Delivery Address'), field('payment_status', 'Select', 'Payment Status', { options: 'Pending\nSucceeded\nFailed\nRefunded', default: 'Succeeded', in_list_view: true }), field('assignee', 'Data', 'Assignee'), field('evidence', 'Text', 'Evidence'), field('status', 'Data', 'Status', { default: 'Submitted', in_list_view: true })],
+  },
+  {
+    name: storefrontCustomerType, module: 'Small Business', title_field: 'full_name', sort_field: 'modified', sort_order: 'DESC', search_fields: 'full_name, phone, email',
+    fields: [field('customer_key', 'Data', 'Stable Customer Key', { reqd: true, unique: true }), field('full_name', 'Data', 'Customer Name', { in_list_view: true, search_index: true }), field('phone', 'Data', 'Phone Number', { in_list_view: true, search_index: true }), field('phone_normalized', 'Data', 'Normalized Phone'), field('email', 'Data', 'Email Address', { in_list_view: true, search_index: true }), field('email_normalized', 'Data', 'Normalized Email'), field('notes', 'Text', 'Private Customer Notes')],
   },
   {
     name: 'Customer Request', module: 'Small Business', title_field: 'reference', sort_field: 'modified', sort_order: 'DESC',
@@ -84,6 +89,7 @@ async function ensureStorefrontDocTypesOnce(): Promise<void> {
     }
   }
   await engine.ensureLifecycleScript({ name: 'storefront_sales_order_before_insert_v1', script_type: 'doc_event', doctype: 'Sales Order', event: 'before_insert', priority: 10, timeout_ms: 5000, script: salesOrderBeforeInsert })
+  await engine.ensureLifecycleScript({ name: 'storefront_sales_order_customer_link_v1', script_type: 'doc_event', doctype: 'Sales Order', event: 'after_save', priority: 20, timeout_ms: 5000, script: salesOrderCustomerAfterSave })
   await engine.ensureLifecycleScript({ name: 'storefront_customer_request_before_insert_v1', script_type: 'doc_event', doctype: 'Customer Request', event: 'before_insert', priority: 10, timeout_ms: 5000, script: customerRequestBeforeInsert })
   await engine.ensureLifecycleScript({ name: 'storefront_checkout_attempt_before_insert_v1', script_type: 'doc_event', doctype: checkoutAttemptType, event: 'before_insert', priority: 10, timeout_ms: 5000, script: checkoutAttemptBeforeInsert })
   await engine.ensureLifecycleScript({ name: 'storefront_checkout_attempt_after_save_v1', script_type: 'doc_event', doctype: checkoutAttemptType, event: 'after_save', priority: 10, timeout_ms: 5000, script: checkoutAttemptAfterSave })
@@ -112,7 +118,7 @@ if (typeof answers === "string") answers = JSON.parse(answers);
 if (!answers || typeof answers !== "object" || Array.isArray(answers)) throw new Error("Customer details are invalid.");
 var declared = {}; for (var f = 0; f < fields.length; f++) declared[fields[f].id] = fields[f];
 for (var key in answers) if (!declared[key]) throw new Error("An undeclared customer answer was submitted.");
-for (var i = 0; i < fields.length; i++) { var field = fields[i]; var value = answers[field.id]; var visible = !field.visible_when || String(answers[field.visible_when.field_id] || "") === String(field.visible_when.equals); if (!visible) { delete answers[field.id]; continue; } if (field.required && (value === undefined || value === null || String(value).trim() === "")) throw new Error("Complete all required customer details."); if (value !== undefined && value !== null && value !== "" && (typeof value !== "string" || value.length > 4000)) throw new Error("A customer answer is too long or invalid."); if (field.type === "select" && value && !field.options.includes(value)) throw new Error("Choose an available answer."); }
+for (var i = 0; i < fields.length; i++) { var field = fields[i]; var value = answers[field.id]; var visible = !field.visible_when || String(answers[field.visible_when.field_id] || "") === String(field.visible_when.equals); if (!visible) { delete answers[field.id]; continue; } if (field.required && (value === undefined || value === null || String(value).trim() === "")) throw new Error("Complete all required customer details."); if (value !== undefined && value !== null && value !== "" && (typeof value !== "string" || value.length > 4000)) throw new Error("A customer answer is too long or invalid."); if (field.type === "select" && value && !field.options.includes(value)) throw new Error("Choose an available answer."); if (field.type === "email" && value && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new Error("Enter a valid email address."); }
 var settings = undakit.getList("Storefront Settings", { filters: { status: "published" }, orderBy: "name asc", limit: 10 })[0];
 if (!settings || !settings.payment_account_id) throw new Error("This store is not ready to accept payments.");
 var cart = doc.cart_json; if (typeof cart === "string") cart = JSON.parse(cart);
@@ -127,10 +133,11 @@ var phoneField = fields.find(function (field) { return field.type === "phone" ||
 var contact = phoneField ? String(answers[phoneField.id] || "").trim() : "";
 if (!contact) throw new Error("Enter a phone number for payment.");
 var nameField = fields.find(function (field) { return field.id === "contact_name" || /^(your )?name$/i.test(String(field.label || "")) || /customer name/i.test(String(field.label || "")); });
+var emailField = fields.find(function (field) { return ["contact_email", "email", "customer_email"].includes(String(field.id || "").toLowerCase()) || /email/i.test(String(field.label || "")); });
 var methodField = fields.find(function (field) { return field.id === "delivery_method" && field.type === "select" && Array.isArray(field.options) && field.options.includes("Pickup") && field.options.includes("Delivery"); });
 var addressField = fields.find(function (field) { return field.id === "address"; });
 var method = methodField ? String(answers[methodField.id] || "") : ""; if (method !== "Pickup" && method !== "Delivery") method = "";
-doc.items_json = JSON.stringify(snapshot); doc.customer_answers_json = JSON.stringify(answers); doc.amount = total; doc.currency = "KES"; doc.contact_name = nameField ? String(answers[nameField.id] || "").trim() : ""; doc.contact_phone = contact; doc.fulfilment_method = method; doc.fulfilment_address = method === "Delivery" && addressField ? String(answers[addressField.id] || "").trim() : ""; doc.payment_method_id = settings.payment_account_id; doc.payment_purpose = "Storefront order"; doc.payment_status = "Awaiting Payment"; doc.status = "Awaiting Payment"; doc.reference = "CHK-" + doc.name;
+doc.items_json = JSON.stringify(snapshot); doc.customer_answers_json = JSON.stringify(answers); doc.amount = total; doc.currency = "KES"; doc.contact_name = nameField ? String(answers[nameField.id] || "").trim() : ""; doc.contact_phone = contact; doc.contact_email = emailField ? String(answers[emailField.id] || "").trim() : ""; doc.fulfilment_method = method; doc.fulfilment_address = method === "Delivery" && addressField ? String(answers[addressField.id] || "").trim() : ""; doc.payment_method_id = settings.payment_account_id; doc.payment_purpose = "Storefront order"; doc.payment_status = "Awaiting Payment"; doc.status = "Awaiting Payment"; doc.reference = "CHK-" + doc.name;
 var purchaseToken = String(doc.purchase_token || "").trim();
 if (!/^[A-Za-z0-9_-]{20,100}$/.test(purchaseToken)) throw new Error("The order reference is invalid. Please start checkout again.");
 var purchaseReference = String(doc.purchase_reference || "").trim();
@@ -158,7 +165,7 @@ if (order.payment_status !== "Succeeded" && order.payment_status !== paymentStat
   return { doc: doc };
 }
 try {
-  order = undakit.createDoc("Sales Order", { reference: doc.purchase_reference || "ORD-" + doc.name, purchase_token: doc.purchase_token, checkout_attempt_id: doc.name, source_record: doc.name, flow_id: doc.flow_id, flow_version: doc.flow_version, cart_json: doc.cart_json, customer_answers_json: doc.customer_answers_json, items_json: doc.items_json, total: doc.amount, currency: doc.currency, contact_name: doc.contact_name || "", contact_phone: doc.contact_phone || "", fulfilment_method: doc.fulfilment_method || "", fulfilment_address: doc.fulfilment_address || "", payment_status: paymentState, evidence: doc.provider_reference || "", status: "Submitted" });
+  order = undakit.createDoc("Sales Order", { reference: doc.purchase_reference || "ORD-" + doc.name, purchase_token: doc.purchase_token, checkout_attempt_id: doc.name, source_record: doc.name, flow_id: doc.flow_id, flow_version: doc.flow_version, cart_json: doc.cart_json, customer_answers_json: doc.customer_answers_json, items_json: doc.items_json, total: doc.amount, currency: doc.currency, contact_name: doc.contact_name || "", contact_phone: doc.contact_phone || "", contact_email: doc.contact_email || "", fulfilment_method: doc.fulfilment_method || "", fulfilment_address: doc.fulfilment_address || "", payment_status: paymentState, evidence: doc.provider_reference || "", status: "Submitted" });
 } catch (error) {
   var raced = undakit.getList("Sales Order", { filters: { checkout_attempt_id: doc.name }, orderBy: "name asc", limit: 1 });
   if (!raced.length) throw error;
@@ -213,6 +220,7 @@ var methodField = fields.find(function (field) { return field.id === "delivery_m
 var method = methodField ? String(answers.delivery_method || "") : "";
 if (method !== "Pickup" && method !== "Delivery") method = "";
 var addressField = fields.find(function (field) { return field.id === "address"; });
+var emailField = fields.find(function (field) { return ["contact_email", "email", "customer_email"].includes(String(field.id || "").toLowerCase()) || /email/i.test(String(field.label || "")); });
 var address = addressField ? String(answers.address || "").trim() : "";
 var cart = doc.cart_json;
 if (typeof cart === "string") cart = JSON.parse(cart);
@@ -233,10 +241,61 @@ for (var lineIndex = 0; lineIndex < cart.length; lineIndex++) {
   total = Math.round((total + lineTotal) * 100) / 100;
 }
   doc.items_json = JSON.stringify(snapshot); doc.customer_answers_json = JSON.stringify(answers); doc.total = total; doc.currency = "KES";
-doc.contact_name = String(answers.contact_name || "").trim(); doc.contact_phone = String(answers.contact_phone || "").trim();
+doc.contact_name = String(answers.contact_name || "").trim(); doc.contact_phone = String(answers.contact_phone || "").trim(); doc.contact_email = emailField ? String(answers[emailField.id] || "").trim() : "";
 doc.fulfilment_method = method; doc.fulfilment_address = method === "Delivery" ? address : "";
 doc.payment_status = "Pending"; doc.status = "Submitted"; doc.reference = "ORD-" + doc.name;
 return { doc: doc };
+`
+
+const salesOrderCustomerAfterSave = `
+var order = __undakit_event__.doc;
+if (order.customer_id || order.customer_match_status === "needs_review") return { doc: order };
+var phone = String(order.contact_phone || "").trim();
+var email = String(order.contact_email || "").trim().toLowerCase();
+function normalizePhone(value) {
+  var digits = String(value || "").replace(/[^0-9]/g, "");
+  if (/^0[17][0-9]{8}$/.test(digits)) digits = "254" + digits.slice(1);
+  if (/^254[17][0-9]{8}$/.test(digits)) return "+" + digits;
+  return digits ? (String(value || "").trim().charAt(0) === "+" ? "+" : "") + digits : "";
+}
+var phoneKey = normalizePhone(phone);
+var emailKey = email;
+if (!phoneKey && !emailKey) return { doc: order };
+var byPhone = phoneKey ? undakit.getList("Storefront Customer", { filters: { phone_normalized: phoneKey }, orderBy: "name asc", limit: 10 }) : [];
+var byEmail = emailKey ? undakit.getList("Storefront Customer", { filters: { email_normalized: emailKey }, orderBy: "name asc", limit: 10 }) : [];
+var matches = [];
+byPhone.concat(byEmail).forEach(function (customer) { if (!matches.some(function (item) { return item.name === customer.name; })) matches.push(customer); });
+if (matches.length > 1) {
+  undakit.saveDoc("Sales Order", { name: order.name, customer_match_status: "needs_review" });
+  return { doc: order };
+}
+var customer = matches[0];
+if (customer && ((customer.phone_normalized && phoneKey && customer.phone_normalized !== phoneKey) || (customer.email_normalized && emailKey && customer.email_normalized !== emailKey))) {
+  undakit.saveDoc("Sales Order", { name: order.name, customer_match_status: "needs_review" });
+  return { doc: order };
+}
+if (!customer) {
+  var customerKey = phoneKey ? "phone:" + phoneKey : "email:" + emailKey;
+  try {
+    customer = undakit.createDoc("Storefront Customer", { customer_key: customerKey, full_name: String(order.contact_name || "").trim(), phone: phone, phone_normalized: phoneKey, email: email, email_normalized: emailKey });
+  } catch (error) {
+    var racedPhone = phoneKey ? undakit.getList("Storefront Customer", { filters: { phone_normalized: phoneKey }, orderBy: "name asc", limit: 10 }) : [];
+    var racedEmail = emailKey ? undakit.getList("Storefront Customer", { filters: { email_normalized: emailKey }, orderBy: "name asc", limit: 10 }) : [];
+    var raced = racedPhone.concat(racedEmail).filter(function (item, index, list) { return list.findIndex(function (other) { return other.name === item.name; }) === index; });
+    if (raced.length !== 1) throw error;
+    customer = raced[0];
+  }
+} else {
+  var updates = { name: customer.name };
+  if (!customer.full_name && order.contact_name) updates.full_name = String(order.contact_name).trim();
+  if (!customer.phone && phone) updates.phone = phone;
+  if (!customer.phone_normalized && phoneKey) updates.phone_normalized = phoneKey;
+  if (!customer.email && email) updates.email = email;
+  if (!customer.email_normalized && emailKey) updates.email_normalized = emailKey;
+  if (Object.keys(updates).length > 1) customer = undakit.saveDoc("Storefront Customer", updates);
+}
+if (customer && customer.name) undakit.saveDoc("Sales Order", { name: order.name, customer_id: customer.name, customer_match_status: "linked" });
+return { doc: order };
 `
 
 const customerRequestBeforeInsert = `

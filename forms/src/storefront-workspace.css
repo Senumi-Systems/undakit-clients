@@ -696,11 +696,14 @@
 .store-orders-detail-section:last-child { border-bottom: 0; }
 .store-orders-detail-grid { margin-top: 8px; }
 .store-orders-mobile-list { border-top: 1px solid var(--ws-line); }
-.store-orders-mobile-card { min-height: 84px; gap: 6px; padding: 12px 2px; background: transparent; }
+.store-orders-mobile-card { grid-template-columns: 48px minmax(0,1fr) 16px; align-items: center; column-gap: 12px; row-gap: 4px; min-height: 84px; padding: 12px 2px; background: transparent; }
 .store-orders-mobile-card:hover { background: var(--ws-surface-2); }
-.store-orders-mobile-card-top { align-items: flex-start; }
-.store-orders-mobile-card-top > b { overflow-wrap: anywhere; font-size: 13px; }
+.store-orders-mobile-card > .store-product-placeholder { grid-column: 1; grid-row: 1; width: 48px; height: 48px; }
+.store-orders-mobile-card > .store-product-row-copy { display: grid; grid-column: 2; grid-row: 1; gap: 4px; min-width: 0; }
+.store-orders-mobile-card > .store-product-row-copy > b { overflow-wrap: anywhere; font-size: 13px; line-height: 1.35; }
+.store-orders-mobile-card > .store-product-row-copy > small { display: block; overflow-wrap: anywhere; line-height: 1.4; }
 .store-orders-mobile-card-statuses { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-start; gap: 8px; max-width: 100%; }
+.store-orders-mobile-card > svg { grid-column: 3; grid-row: 1; justify-self: end; }
 .store-orders-mobile-customer { font-size: 12px; }
 .store-orders-mobile-card-bottom > b { font-size: 14px; }
 .store-orders-mobile-card-bottom > small { color: var(--ws-ink-3); font-size: 11px; }
@@ -795,8 +798,9 @@
 
 /* Shop look: three presets, one colour, one cover photo. */
 .store-look { margin: 24px 0 0; padding: 18px 0 0; border-top: 1px solid var(--ws-line); }
-.store-look-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.store-look-heading h2 { margin: 0; }
+.store-look > summary { justify-content: space-between; }
+.store-look > summary small { margin-left: auto; color: var(--ws-ink-3); font-size: 11px; font-weight: 400; text-align: right; }
+.store-look-heading { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 10px; }
 .store-look .text-button { min-height: 36px; padding: 0 8px; }
 .store-look .text-button:disabled { opacity: .45; cursor: not-allowed; }
 .store-look-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }

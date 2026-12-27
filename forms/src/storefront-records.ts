@@ -37,8 +37,8 @@ const storefrontDocTypes = [
   },
   {
     name: productType, module: 'Small Business', title_field: 'product_name', sort_field: 'sort_order', sort_order: 'ASC',
-    public_access: { enabled: true, list: true, read: true, fields: ['product_id', 'product_slug', 'product_name', 'description', 'category', 'brand', 'search_terms', 'customer_terms', 'keywords', 'tags', 'image', 'pack_sizes_json', 'available', 'sort_order'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'sort_order', sort_order: 'ASC', max_limit: 100, cache_max_age: 60 },
-    fields: [field('product_id', 'Data', 'Stable Product ID', { reqd: true, unique: true }), field('product_slug', 'Data', 'Product URL Slug'), field('product_name', 'Data', 'Product Name', { reqd: true, in_list_view: true, search_index: true }), field('description', 'Text', 'Product Description'), field('category', 'Data', 'Category'), field('brand', 'Data', 'Brand'), field('search_terms', 'Text', 'Search Terms', { description: 'Words customers use to find this product. Separate terms with commas.' }), field('customer_terms', 'Text', 'Customer Terms'), field('keywords', 'Text', 'Keywords'), field('tags', 'Text', 'Tags'), field('image', 'Attach Image', 'Product Image'), field('pack_sizes_json', 'JSON', 'Pack Sizes'), field('available', 'Check', 'Available', { default: '1' }), field('sort_order', 'Int', 'Sort Order', { default: '100' }), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\narchived', default: 'draft' })],
+    public_access: { enabled: true, list: true, read: true, fields: ['product_id', 'product_slug', 'product_name', 'description', 'category', 'brand', 'search_terms', 'customer_terms', 'keywords', 'tags', 'image', 'images_json', 'pack_sizes_json', 'available', 'sort_order'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'sort_order', sort_order: 'ASC', max_limit: 100, cache_max_age: 60 },
+    fields: [field('product_id', 'Data', 'Stable Product ID', { reqd: true, unique: true }), field('product_slug', 'Data', 'Product URL Slug'), field('product_name', 'Data', 'Product Name', { reqd: true, in_list_view: true, search_index: true }), field('description', 'Text', 'Product Description'), field('category', 'Data', 'Category'), field('brand', 'Data', 'Brand'), field('search_terms', 'Text', 'Search Terms', { description: 'Words customers use to find this product. Separate terms with commas.' }), field('customer_terms', 'Text', 'Customer Terms'), field('keywords', 'Text', 'Keywords'), field('tags', 'Text', 'Tags'), field('image', 'Attach Image', 'Main Product Image'), field('images_json', 'JSON', 'Product Photos'), field('pack_sizes_json', 'JSON', 'Pack Sizes'), field('available', 'Check', 'Available', { default: '1' }), field('sort_order', 'Int', 'Sort Order', { default: '100' }), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\narchived', default: 'draft' })],
   },
   {
     name: flowType, module: 'Small Business', title_field: 'title', sort_field: 'modified', sort_order: 'DESC',
@@ -305,7 +305,7 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
   hero: { eyebrow: string; title: string; description: string; action: string }
   copy: { catalogue_eyebrow: string; catalogue_title: string; bag_title: string; checkout_title: string }
   payment: { method: 'bank' | 'paybill' | 'till'; bank_name?: string; paybill?: string; account_number?: string; till_number?: string }
-  products: Array<{ id: string; name: string; description: string; category?: string; brand?: string; search_terms?: string; image?: string; available: boolean; packs: Array<{ id: string; label: string; price: string; available: boolean }> }>
+  products: Array<{ id: string; name: string; description: string; category?: string; brand?: string; search_terms?: string; image?: string; images?: string[]; available: boolean; packs: Array<{ id: string; label: string; price: string; available: boolean }> }>
   flows: Array<{ id: string; type: string; title: string; description: string; confirmation: string; response_expectation?: string; enabled: boolean; fields: unknown[] }>
 }): Promise<string> {
   await ensureStorefrontDocTypes()
@@ -384,6 +384,7 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
       brand: product.brand || '',
       search_terms: product.search_terms || '',
       image: product.image || '',
+      images_json: product.images?.length ? product.images : product.image ? [product.image] : [],
       pack_sizes_json: product.packs,
       available: product.available ? 1 : 0,
       sort_order: (index + 1) * 10,
@@ -462,6 +463,7 @@ export type PublicStorefrontRecord = {
   tags?: string|string[]
   image?: string
   image_url?: string
+  images_json?: string|string[]
   pack_sizes_json?: Array<{ id: string; label: string; price: string|number; available: boolean }>
   available?: boolean|number
   flow_id?: string
@@ -483,7 +485,7 @@ export async function readPublishedStorefront(): Promise<{ settings: PublicStore
   if (!profile?.business_name) throw new Error('This storefront has not been published.')
   return {
     settings: profile,
-    products: products.map((record) => ({ ...record, pack_sizes_json: jsonArray(record.pack_sizes_json) as PublicStorefrontRecord['pack_sizes_json'] })),
+    products: products.map((record) => ({ ...record, images_json: jsonArray(record.images_json).filter((image): image is string => typeof image === 'string' && Boolean(image)), pack_sizes_json: jsonArray(record.pack_sizes_json) as PublicStorefrontRecord['pack_sizes_json'] })),
     flows: flows.map((record) => ({ ...record, fields_json: jsonArray(record.fields_json) as PublicStorefrontRecord['fields_json'] })),
   }
 }

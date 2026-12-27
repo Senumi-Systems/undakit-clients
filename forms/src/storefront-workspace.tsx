@@ -8,7 +8,7 @@ import { currentTenantID, rememberDevStorefrontTenant, sitePrefix, storefrontTen
 import './storefront-workspace.css'
 
 type Pack = { id: string; label: string; price: string; available: boolean }
-type Product = { id: string; name: string; description: string; category?: string; brand?: string; search_terms?: string; image?: string; available: boolean; packs: Pack[] }
+type Product = { id: string; name: string; description: string; category?: string; brand?: string; search_terms?: string; image?: string; images?: string[]; available: boolean; packs: Pack[] }
 type FieldType = 'text'|'textarea'|'date'|'time'|'select'
 type Field = { id: string; label: string; type: FieldType; required: boolean; options?: string[]; visible_when?: { field_id: string; equals: string } }
 type Flow = { id: string; type: 'product_order'|'custom_request'; title: string; description: string; confirmation: string; response_expectation?: string; fields: Field[]; enabled: boolean }
@@ -127,7 +127,11 @@ export default function StorefrontWorkspace() {
         hero: { ...heroDefaults(businessKind), eyebrow: String(profile.hero_eyebrow || ''), title: String(profile.hero_title || ''), description: String(profile.hero_description || ''), action: String(profile.hero_action || '') },
         copy: { ...copyDefaults(businessKind), catalogue_eyebrow: String(profile.catalogue_eyebrow || copyDefaults(businessKind).catalogue_eyebrow), catalogue_title: String(profile.catalogue_title || copyDefaults(businessKind).catalogue_title), bag_title: String(profile.bag_title || 'YOUR BAG'), checkout_title: String(profile.checkout_title || 'Order details') },
         payment: { method: savedPaybill ? savedBank ? 'bank' : 'paybill' : 'till', bank_name: savedBank?.name || '', paybill: savedBank?.paybill || (savedPaybill ? String(savedPayment?.number || '') : ''), account_number: String(savedPayment?.account_reference || ''), till_number: String(savedPayment?.account_type || '').toLowerCase() === 'till' ? String(savedPayment?.number || '') : '', account_id: typeof profile.payment_account_id === 'string' ? profile.payment_account_id : undefined },
-        products: products.filter((item) => item.status !== 'archived').map((item) => ({ id: String(item.product_id || item.name), name: String(item.product_name || ''), description: String(item.description || ''), category: String(item.category || ''), brand: String(item.brand || ''), search_terms: String(item.search_terms || ''), image: typeof item.image === 'string' ? item.image : undefined, available: Boolean(item.available), packs: jsonArray<{ id?: string; label?: string; price?: string|number; available?: boolean }>(item.pack_sizes_json).map((pack) => ({ id: String(pack.id || ''), label: String(pack.label || ''), price: String(pack.price || '0'), available: Boolean(pack.available) })) })),
+        products: products.filter((item) => item.status !== 'archived').map((item) => {
+          const primary = typeof item.image === 'string' && item.image ? item.image : undefined
+          const images = jsonArray<string>(item.images_json).filter((image) => typeof image === 'string' && Boolean(image))
+          return { id: String(item.product_id || item.name), name: String(item.product_name || ''), description: String(item.description || ''), category: String(item.category || ''), brand: String(item.brand || ''), search_terms: String(item.search_terms || ''), image: primary || images[0], images: images.length ? images : primary ? [primary] : [], available: Boolean(item.available), packs: jsonArray<{ id?: string; label?: string; price?: string|number; available?: boolean }>(item.pack_sizes_json).map((pack) => ({ id: String(pack.id || ''), label: String(pack.label || ''), price: String(pack.price || '0'), available: Boolean(pack.available) })) }
+        }),
         flows: flows.filter((item) => item.status !== 'archived').map((item) => ({ id: String(item.flow_id || item.name), type: item.flow_type === 'custom_request' ? 'custom_request' : 'product_order', title: String(item.title || ''), description: String(item.description || ''), confirmation: String(item.confirmation || ''), response_expectation: String(item.response_expectation || ''), enabled: item.status === 'published', fields: jsonArray<Field>(item.fields_json) })),
         published: profile.status === 'published',
       }
@@ -159,7 +163,7 @@ export default function StorefrontWorkspace() {
     ? `${location.origin}${storefrontTenantPrefix()}/shop/${settings.slug}`
     : `${location.protocol}//${settings.slug}.mradiafrica.com/`, [settings.slug])
   const displayedURL = url
-  const previewStore = useMemo<StorefrontPreview>(() => ({ business_name: settings.business_name || 'Your business', business_kind: settings.business_kind, primary_color: settings.primary_color, logo: settings.logo, contact_phone: settings.contact_phone, contact_email: settings.contact_email, hero: settings.hero, copy: settings.copy, products: settings.products.filter((product) => product.available).map((product) => ({ id: product.id, name: product.name || 'Untitled product', description: product.description, category: product.category, brand: product.brand, search_terms: product.search_terms, image: product.image, packs: product.packs.map((pack) => ({ ...pack, price: Number(pack.price) || 0 })) })), flows: settings.flows.filter((flow) => flow.enabled).map((flow) => ({ ...flow, version: 1 })) }), [settings])
+  const previewStore = useMemo<StorefrontPreview>(() => ({ business_name: settings.business_name || 'Your business', business_kind: settings.business_kind, primary_color: settings.primary_color, logo: settings.logo, contact_phone: settings.contact_phone, contact_email: settings.contact_email, hero: settings.hero, copy: settings.copy, products: settings.products.filter((product) => product.available).map((product) => ({ id: product.id, name: product.name || 'Untitled product', description: product.description, category: product.category, brand: product.brand, search_terms: product.search_terms, image: product.images?.[0] || product.image, images: product.images?.length ? product.images : product.image ? [product.image] : [], packs: product.packs.map((pack) => ({ ...pack, price: Number(pack.price) || 0 })) })), flows: settings.flows.filter((flow) => flow.enabled).map((flow) => ({ ...flow, version: 1 })) }), [settings])
   const createFlow = (type: Flow['type']) => {
     const flow: Flow = type === 'product_order'
       ? { id: `flow-${Date.now()}`, type, title: 'Product order', description: 'Choose your products and tell us how to get them to you.', confirmation: 'Your order has been received.', enabled: true, fields: [{ id: 'contact_name', label: 'Your name', type: 'text', required: true }, { id: 'contact_phone', label: 'Phone number', type: 'text', required: true }, { id: 'delivery_method', label: 'Pickup or delivery', type: 'select', required: true, options: ['Pickup', 'Delivery'] }, { id: 'address', label: 'Delivery address', type: 'text', required: true, visible_when: { field_id: 'delivery_method', equals: 'Delivery' } }] }
@@ -171,16 +175,36 @@ export default function StorefrontWorkspace() {
   }
 
   const updateProduct = (id: string, change: Partial<Product>) => setSettings((old) => ({ ...old, published: false, products: old.products.map((product) => product.id === id ? { ...product, ...change } : product) }))
-  const chooseProductImage = async (id: string, file?: File) => {
-    if (!file) return
+  const chooseProductImages = async (id: string, files?: FileList | File[]) => {
+    const selected = Array.from(files || [])
+    if (!selected.length) return
     setProductImageError((old) => ({ ...old, [id]: '' }))
     setUploadingProduct(id)
     try {
-      const uploaded = await uploadStorefrontImage(file)
-      updateProduct(id, { image: uploaded.path })
+      const product = settings.products.find((item) => item.id === id)
+      const images = [...(product?.images?.length ? product.images : product?.image ? [product.image] : [])]
+      for (const file of selected) {
+        const uploaded = await uploadStorefrontImage(file)
+        images.push(uploaded.path)
+        updateProduct(id, { image: images[0], images: [...images] })
+      }
     } catch (error) {
       setProductImageError((old) => ({ ...old, [id]: error instanceof Error ? error.message : 'Image upload failed. Please retry.' }))
     } finally { setUploadingProduct('') }
+  }
+  const removeProductImage = (id: string, imageIndex: number) => {
+    const product = settings.products.find((item) => item.id === id)
+    const current = product?.images?.length ? product.images : product?.image ? [product.image] : []
+    const images = current.filter((_, index) => index !== imageIndex)
+    updateProduct(id, { image: images[0] || '', images })
+  }
+  const makeProductImagePrimary = (id: string, imageIndex: number) => {
+    const product = settings.products.find((item) => item.id === id)
+    const images = [...(product?.images?.length ? product.images : product?.image ? [product.image] : [])]
+    if (imageIndex < 0 || imageIndex >= images.length) return
+    const [image] = images.splice(imageIndex, 1)
+    images.unshift(image)
+    updateProduct(id, { image: images[0], images })
   }
   const chooseLogo = async (file?: File) => {
     if (!file) return
@@ -316,7 +340,7 @@ export default function StorefrontWorkspace() {
           const prices = product.packs.filter((pack) => pack.price.trim() !== '').map((pack) => Number(pack.price)).filter((price) => Number.isFinite(price) && price >= 0)
           const fromPrice = prices.length ? `From KSh ${Math.min(...prices).toLocaleString('en-KE')}` : 'Price not set'
           return <button type="button" className="store-product-row" key={product.id} onClick={() => setEditingProductId(product.id)}>
-            {product.image ? <img src={storefrontImageUrl(product.image)} alt=""/> : <span className="store-product-placeholder"><Package size={20}/></span>}
+            {(product.images?.[0] || product.image) ? <img src={storefrontImageUrl(product.images?.[0] || product.image || '')} alt=""/> : <span className="store-product-placeholder"><Package size={20}/></span>}
             <span className="store-product-row-copy"><b>{product.name || 'Unnamed product'}</b><small>{[product.category, `${product.packs.length} ${product.packs.length === 1 ? 'size' : 'sizes'}`, fromPrice].filter(Boolean).join(' · ')}</small></span>
             <span className={`store-product-state ${product.available ? 'is-available' : 'is-unavailable'}`}>{product.available ? 'Available' : 'Unavailable'}</span>
             <ChevronRight size={16} aria-hidden="true"/>
@@ -329,7 +353,7 @@ export default function StorefrontWorkspace() {
           <button className="store-product-back" onClick={() => setEditingProductId(null)}>← <span>Back to products</span></button>
           <div className="store-product-edit-heading"><div><h2>{product.name || 'New product'}</h2><p>Edit product details and prices.</p></div><label className="store-availability"><input type="checkbox" checked={product.available} onChange={(event) => updateProduct(product.id, { available: event.target.checked })}/> Available</label></div>
           <p className="store-product-availability-note">{product.available ? 'Customers can order this product.' : 'This product stays visible in your shop as unavailable.'}</p>
-          <div className="store-product-image-first">{product.image && <img src={storefrontImageUrl(product.image)} alt={`${product.name || 'Product'} preview`}/>}<label className="store-image-picker"><ImagePlus size={16}/>{uploadingProduct === product.id ? 'Uploading image…' : product.image ? 'Change photo' : 'Add product photo'}<input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Product photo" disabled={uploadingProduct === product.id} onChange={(event) => { void chooseProductImage(product.id, event.target.files?.[0]); event.currentTarget.value = '' }}/></label><small>JPEG, PNG or WebP, up to 8 MB</small></div>
+          <div className="store-product-image-first"><div className="store-product-gallery-editor">{(product.images?.length ? product.images : product.image ? [product.image] : []).map((image, index) => <div className={`store-product-photo${index === 0 ? ' is-primary' : ''}`} key={`${image}-${index}`}><img src={storefrontImageUrl(image)} alt={`${product.name || 'Product'} photo ${index + 1}`}/><span>{index === 0 ? 'Main photo' : `Photo ${index + 1}`}</span>{index > 0 && <button type="button" className="store-product-photo-action" onClick={() => makeProductImagePrimary(product.id, index)}>Make main</button>}<button type="button" className="store-product-photo-remove" aria-label={`Remove photo ${index + 1}`} onClick={() => removeProductImage(product.id, index)}><Trash2 size={14}/></button></div>)}</div><label className="store-image-picker"><ImagePlus size={16}/>{uploadingProduct === product.id ? 'Uploading photos…' : 'Add photos'}<input type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="Add product photos" disabled={uploadingProduct === product.id} onChange={(event) => { void chooseProductImages(product.id, event.target.files || undefined); event.currentTarget.value = '' }}/></label><small>JPEG, PNG or WebP · up to 8 MB each</small></div>
           {productImageError[product.id] && <p className="store-image-error" role="alert">{productImageError[product.id]}</p>}
           <label className="store-product-field">Product name<input value={product.name} onChange={(event) => updateProduct(product.id, { name: event.target.value })}/></label>
           <label className="store-product-field">Description<textarea rows={3} value={product.description} onChange={(event) => updateProduct(product.id, { description: event.target.value })}/></label>

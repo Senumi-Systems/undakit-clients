@@ -8,7 +8,7 @@ import { beginStorefrontJourney, trackStorefrontEvent } from './storefront-analy
 import './storefront.css'
 
 type Pack = { id: string; label: string; price: number; available: boolean }
-type Product = { id: string; slug?: string; name: string; description: string; category?: string; brand?: string; customer_terms?: string | string[]; search_terms?: string | string[]; keywords?: string | string[]; tags?: string | string[]; image?: string; packs: Pack[] }
+type Product = { id: string; slug?: string; name: string; description: string; category?: string; brand?: string; customer_terms?: string | string[]; search_terms?: string | string[]; keywords?: string | string[]; tags?: string | string[]; image?: string; images?: string[]; packs: Pack[] }
 type Field = { id: string; label: string; type: 'text'|'short_text'|'long_text'|'textarea'|'date'|'time'|'number'|'email'|'phone'|'select'; required: boolean; helper_text?: string; options?: string[]; visible_when?: { field_id: string; equals: string } }
 type Flow = { id: string; version: number; type: 'product_order'|'custom_request'; title: string; description: string; confirmation?: string; response_expectation?: string; fields: Field[] }
 export type StorefrontPreview = { business_name: string; business_kind?: 'dairy'|'bakery'|'general'; primary_color?: string; logo?: string; contact_phone?: string; contact_email?: string; hero?: { eyebrow: string; title: string; description: string; action: string }; copy?: { catalogue_eyebrow: string; catalogue_title: string; bag_title: string; checkout_title: string }; products: Product[]; flows: Flow[] }
@@ -75,6 +75,7 @@ function mapSSRStorefront(data: StorefrontSSRData): Storefront {
       customer_terms: product.customer_terms as string | string[] | undefined, search_terms: product.search_terms as string | string[] | undefined,
       keywords: product.keywords as string | string[] | undefined, tags: product.tags as string | string[] | undefined,
       image: typeof product.image_url === 'string' ? product.image_url : typeof product.image === 'string' ? product.image : undefined,
+      images: Array.isArray(decodeSSRJSON(product.images_json)) ? (decodeSSRJSON(product.images_json) as unknown[]).filter((image): image is string => typeof image === 'string' && Boolean(image)) : typeof product.image === 'string' && product.image ? [product.image] : [],
       packs: Array.isArray(decodeSSRJSON(product.pack_sizes_json)) ? (decodeSSRJSON(product.pack_sizes_json) as Record<string, unknown>[]).map((pack) => ({ id: String(pack.id || ''), label: String(pack.label || ''), price: Number(pack.price) || 0, available: Boolean(pack.available && product.available) })) : [],
     })),
     flows: data.flows.map((item) => ({
@@ -113,6 +114,7 @@ export default function HojaStorefront({ previewStore, initialData }: { previewS
   const [maxPrice, setMaxPrice] = useState(() => new URLSearchParams(location.search).get('max') || '')
   const [categoryFilter, setCategoryFilter] = useState(() => new URLSearchParams(location.search).get('category') || '')
   const [selectedPackID, setSelectedPackID] = useState('')
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [requestProductContext, setRequestProductContext] = useState<{ product_id: string; product_name: string; pack_size_id: string; pack_label: string } | null>(() => {
     try {
       const saved = sessionStorage.getItem('hoja-request-product-context')
@@ -186,7 +188,8 @@ export default function HojaStorefront({ previewStore, initialData }: { previewS
           search_terms: product.search_terms as string | string[] | undefined,
           keywords: product.keywords as string | string[] | undefined,
           tags: product.tags as string | string[] | undefined,
-          image: product.image_url || product.image,
+          image: product.image_url || product.image || (Array.isArray(product.images_json) ? product.images_json[0] : undefined),
+          images: Array.isArray(product.images_json) ? product.images_json.filter((image): image is string => typeof image === 'string' && Boolean(image)) : product.image ? [product.image] : [],
           packs: Array.isArray(product.pack_sizes_json) ? product.pack_sizes_json.map((pack) => ({ ...pack, price: Number(pack.price) || 0, available: Boolean(pack.available && product.available) })) : [],
         })),
         flows: loadedFlows,
@@ -233,6 +236,7 @@ export default function HojaStorefront({ previewStore, initialData }: { previewS
     try { return decodeURIComponent(match[1]) } catch { return match[1] }
   })()
   const detailProduct = detailSlug ? store?.products.find((product) => product.id === detailSlug || storefrontProductSlug(product.id, product.slug, product.name) === detailSlug) : undefined
+  const detailImages = detailProduct?.images?.length ? detailProduct.images : detailProduct?.image ? [detailProduct.image] : []
   const productHref = (product: Product) => {
     const pathName = location.pathname
     const tenantStoreBase = pathName.match(/^\/s\/[^/]+\/shop\/[^/]+/)?.[0]
@@ -519,7 +523,7 @@ export default function HojaStorefront({ previewStore, initialData }: { previewS
   if (detailSlug && detailProduct) return <main className="hoja-page" style={{ '--hoja-brand': store.primary_color || '#0F0F12' } as React.CSSProperties}>
     <header className="hoja-header"><a className="hoja-wordmark" href={backToStorefrontHref}>{store.logo && storefrontImageUrl(store.logo) ? <img src={storefrontImageUrl(store.logo)} alt=""/> : <span className="hoja-store-name">{store.business_name}</span>}</a><nav aria-label={`${store.business_name} storefront`}><a href={backToStorefrontHref}>All products</a><a href={`${backToStorefrontHref}#checkout`}><ShoppingBag size={16}/> Bag {lines.reduce((sum, item) => sum + item.quantity, 0)}</a></nav></header>
     <section className="hoja-product-detail" aria-labelledby="product-detail-title">
-      <div className="hoja-detail-art">{detailProduct.image && storefrontImageUrl(detailProduct.image) ? <img src={storefrontImageUrl(detailProduct.image)} alt={detailProduct.name}/> : <Package size={72} strokeWidth={1.2} aria-hidden="true"/>}</div>
+      <div className="hoja-detail-gallery"><div className="hoja-detail-art">{detailImages[selectedImageIndex] && storefrontImageUrl(detailImages[selectedImageIndex]) ? <img src={storefrontImageUrl(detailImages[selectedImageIndex])} alt={`${detailProduct.name} photo ${selectedImageIndex + 1} of ${detailImages.length}`}/> : <span className="hoja-detail-fallback" aria-hidden="true">{detailProduct.brand || detailProduct.name}</span>}</div>{detailImages.length > 1 && <div className="hoja-detail-thumbnails" aria-label={`${detailProduct.name} photos`}>{detailImages.map((image, index) => <button type="button" className={index === selectedImageIndex ? 'selected' : ''} key={`${image}-${index}`} aria-label={`Show photo ${index + 1} of ${detailImages.length}`} aria-pressed={index === selectedImageIndex} onClick={() => setSelectedImageIndex(index)}><img src={storefrontImageUrl(image)} alt="" loading="lazy"/></button>)}</div>}</div>
       <div className="hoja-detail-copy"><a className="hoja-detail-back" href={backToStorefrontHref}>← Back to all products</a>{detailProduct.category && <p className="hoja-detail-category">{detailProduct.category}</p>}<h1 id="product-detail-title">{detailProduct.name}</h1>{detailProduct.description && <p className="hoja-detail-description">{detailProduct.description}</p>}
         {detailProduct.packs.length > 1 && <fieldset className="hoja-detail-options"><legend>Choose an option</legend>{detailProduct.packs.map((pack) => <label className={detailPack?.id === pack.id ? 'selected' : ''} key={pack.id}><input type="radio" name="product-option" checked={detailPack?.id === pack.id} onChange={() => { setSelectedPackID(pack.id); if (!previewStore) trackStorefrontEvent("option_selected", { storeShape }) }}/><span><b>{pack.label}</b><small>{pack.available ? 'Available' : 'Unavailable'}</small></span><strong>{money(pack.price)}</strong></label>)}</fieldset>}
         {detailPack && <div className="hoja-detail-buy"><div className="hoja-detail-price"><span>{detailProduct.packs.length > 1 ? `Selected: ${detailPack.label}` : detailPack.label}</span><b>{money(detailPack.price)}</b><small>{detailPack.available ? 'Available now' : 'Currently unavailable'}</small></div><p className="hoja-detail-charge">Selected option: <b>{detailPack.label}</b>. Amount charged: <b>{money(detailPack.price)}</b>.</p><button className="primary" disabled={!detailPack.available} onClick={() => { setQuantity(detailProduct.id, detailPack.id, (lines.find((line) => line.product_id === detailProduct.id && line.pack_size_id === detailPack.id)?.quantity || 0) + 1); document.getElementById("checkout")?.scrollIntoView({ behavior: "smooth", block: "start" }) }}>Add to bag · {money(detailPack.price)}</button>{quoteFlow && <button className="secondary" onClick={() => startProductRequest(detailProduct, detailPack)}>Ask about this option</button>}</div>}

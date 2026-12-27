@@ -12,7 +12,7 @@ export function storefrontImageUrl(value: string): string | undefined {
   if (/^(https?:)?\/\//i.test(value)) {
     try {
       const url = new URL(value, location.origin)
-      return url.origin === location.origin && /\/api\/v1\/public\/files\//.test(url.pathname) ? `${url.pathname}${url.search}` : undefined
+      return url.host === location.host && /\/api\/v1\/public\/files\//.test(url.pathname) ? `${url.pathname}${url.search}` : undefined
     } catch { return undefined }
   }
   if (/^(\/s\/[^/]+)?\/api\/v1\/public\/files\//.test(value)) return value

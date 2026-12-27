@@ -1,4 +1,5 @@
-import { engine, type LifecycleScriptDefinition } from './engine'
+import { headingFont, storefrontLook } from './storefront-look'
+import { EngineError, engine, type LifecycleScriptDefinition } from './engine'
 
 export type StorefrontRecord = { name: string; [field: string]: unknown }
 
@@ -33,8 +34,8 @@ const storefrontDocTypes = [
   },
   {
     name: settingsType, module: 'Small Business', title_field: 'business_name', sort_field: 'modified', sort_order: 'DESC',
-    public_access: { enabled: true, list: true, read: true, fields: ['business_name', 'storefront_slug', 'business_kind', 'logo', 'brand_color', 'hero_eyebrow', 'hero_title', 'hero_description', 'hero_action', 'catalogue_eyebrow', 'catalogue_title', 'bag_title', 'checkout_title', 'contact_phone', 'contact_email', 'public_policies'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'modified', sort_order: 'DESC', max_limit: 1, cache_max_age: 60 },
-    fields: [field('business_name', 'Data', 'Business Name', { reqd: true, in_list_view: true }), field('storefront_slug', 'Data', 'Storefront Slug', { reqd: true, unique: true }), field('business_kind', 'Select', 'Business Type', { options: 'dairy\nbakery\ngeneral', reqd: true, default: 'general' }), field('logo', 'Attach Image', 'Storefront Logo'), field('brand_color', 'Data', 'Brand Colour'), field('hero_eyebrow', 'Data', 'Storefront Header Eyebrow'), field('hero_title', 'Data', 'Storefront Header Title'), field('hero_description', 'Text', 'Storefront Header Description'), field('hero_action', 'Data', 'Storefront Header Action'), field('catalogue_eyebrow', 'Data', 'Catalogue Eyebrow'), field('catalogue_title', 'Data', 'Catalogue Title'), field('bag_title', 'Data', 'Bag Title'), field('checkout_title', 'Data', 'Checkout Title'), field('contact_phone', 'Data', 'Public Contact Phone'), field('contact_email', 'Data', 'Public Contact Email'), field('public_policies', 'Text', 'Public Policies'), field('payment_account_id', 'Data', 'Private Payment Account'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
+    public_access: { enabled: true, list: true, read: true, fields: ['business_name', 'storefront_slug', 'business_kind', 'logo', 'cover_image', 'look', 'heading_font', 'brand_color', 'hero_eyebrow', 'hero_title', 'hero_description', 'hero_action', 'catalogue_eyebrow', 'catalogue_title', 'bag_title', 'checkout_title', 'contact_phone', 'contact_email', 'public_policies'], filters: [{ field: 'status', op: 'equals', value: 'published' }], sort_field: 'modified', sort_order: 'DESC', max_limit: 1, cache_max_age: 60 },
+    fields: [field('business_name', 'Data', 'Business Name', { reqd: true, in_list_view: true }), field('storefront_slug', 'Data', 'Storefront Slug', { reqd: true, unique: true }), field('business_kind', 'Select', 'Business Type', { options: 'dairy\nbakery\ngeneral', reqd: true, default: 'general' }), field('logo', 'Attach Image', 'Storefront Logo'), field('cover_image', 'Attach Image', 'Storefront Cover Photo'), field('look', 'Select', 'Storefront Look', { options: 'clean\nwarm\nbold', default: 'clean' }), field('heading_font', 'Select', 'Storefront Heading Font', { options: 'modern\nclassic' }), field('brand_color', 'Data', 'Brand Colour'), field('hero_eyebrow', 'Data', 'Storefront Header Eyebrow'), field('hero_title', 'Data', 'Storefront Header Title'), field('hero_description', 'Text', 'Storefront Header Description'), field('hero_action', 'Data', 'Storefront Header Action'), field('catalogue_eyebrow', 'Data', 'Catalogue Eyebrow'), field('catalogue_title', 'Data', 'Catalogue Title'), field('bag_title', 'Data', 'Bag Title'), field('checkout_title', 'Data', 'Checkout Title'), field('contact_phone', 'Data', 'Public Contact Phone'), field('contact_email', 'Data', 'Public Contact Email'), field('public_policies', 'Text', 'Public Policies'), field('payment_account_id', 'Data', 'Private Payment Account'), field('status', 'Select', 'Publication Status', { options: 'draft\npublished\npaused\narchived', default: 'draft' })],
   },
   {
     name: productType, module: 'Small Business', title_field: 'product_name', sort_field: 'sort_order', sort_order: 'ASC',
@@ -344,7 +345,13 @@ return { doc: doc };
 `
 
 export async function loadStorefrontRecords() {
-  await ensureStorefrontDocTypes()
+  try { await ensureStorefrontDocTypes() }
+  catch (error) {
+    // Two windows opening together can collide in Engine's setup check. It is safe to repeat, so try once more.
+    if (!(error instanceof EngineError) || error.status < 500) throw error
+    await new Promise((resolve) => setTimeout(resolve, 400 + Math.random() * 800))
+    await ensureStorefrontDocTypes()
+  }
   const [settings, products, flows, paymentAccounts] = await Promise.all([
     engine.listRecords<StorefrontRecord>(settingsType, [], 10),
     engine.listRecords<StorefrontRecord>(productType, [], 100),
@@ -408,6 +415,9 @@ export async function publishStorefrontRecords(payload: Record<string, unknown> 
     storefront_slug: payload.slug,
     business_kind: payload.business_kind,
     logo: payload.logo || '',
+    cover_image: payload.cover_image || '',
+    look: storefrontLook(payload.look),
+    heading_font: headingFont(payload.heading_font, payload.look),
     brand_color: payload.primary_color,
     hero_eyebrow: payload.hero.eyebrow,
     hero_title: payload.hero.title,
@@ -509,6 +519,10 @@ export type PublicStorefrontRecord = {
   checkout_title?: string
   logo?: string
   logo_url?: string
+  cover_image?: string
+  cover_image_url?: string
+  look?: string
+  heading_font?: string
   storefront_slug?: string
   product_id?: string
   product_slug?: string

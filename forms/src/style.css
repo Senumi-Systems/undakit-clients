@@ -815,3 +815,8 @@ input:focus::placeholder,textarea:focus::placeholder { color: transparent; }
     padding-inline: 15px;
   }
 }
+
+/* The page leaves 190px for the menu at these widths, so the menu must not be wider. */
+@media (min-width: 681px) and (max-width: 900px) {
+  .sidebar { width: 190px; }
+}

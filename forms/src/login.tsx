@@ -33,7 +33,9 @@ export default function HojaLogin() {
     if (!csrf) throw new Error('Could not prepare a secure workspace connection. Sign in again.')
     const exchange = await fetch(`${tenantPath}/api/auth/cloud/handoff`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-Undakit-CSRF-Token': decodeURIComponent(csrf) } : {}) }, body: JSON.stringify({ code: signed.value.handoff_code, audience: 'hoja' }) })
     if (!exchange.ok) throw new Error('The secure workspace connection expired or could not be verified. Sign in again for a fresh connection.')
-    location.assign(`${tenantPath}/forms`)
+    // Return only to a page of the workspace that was just signed in to.
+    const returnTo = new URLSearchParams(location.search).get('returnTo') || ''
+    location.assign(returnTo === `${tenantPath}/forms` || returnTo.startsWith(`${tenantPath}/forms?`) ? returnTo : `${tenantPath}/forms`)
   }
 
   useEffect(() => {

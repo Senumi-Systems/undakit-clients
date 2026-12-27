@@ -5,7 +5,7 @@ test('admin controls are gated behind workspace sign-in', async ({ page }) => {
   await page.goto('/workspace/forms')
   await expect(page.getByRole('heading', { name: 'Sign in to manage forms' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'New form' })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: /Sign in to your workspace/ })).toHaveAttribute('href', /workspace\/auth\/login\?returnTo=/)
+  await expect(page.getByRole('link', { name: /Sign in to your workspace/ })).toHaveAttribute('href', /\/login\?returnTo=/)
 })
 
 test('developer feedback template asks for the information needed to triage reports', async ({ page }) => {

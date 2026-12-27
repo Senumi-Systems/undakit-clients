@@ -1,5 +1,8 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+// Import global styles through Vite's module graph. A literal /src/style.css
+// link is served as JavaScript in dev and can flash an unstyled first paint.
+import './style.css'
 // Storefronts are selected at runtime by hostname. Import their styles in the
 // entry bundle so the page never paints before its route-specific CSS arrives.
 import './storefront.css'

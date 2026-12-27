@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowUp, ArrowDown, ArrowUpRight, Check, ChevronRight, ClipboardList, Copy, ImagePlus, MoreHorizontal, Package, Plus, Store, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUp, ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, ClipboardList, Copy, ImagePlus, MoreHorizontal, Package, Plus, Store, Trash2 } from 'lucide-react'
 import HojaStorefront, { type StorefrontPreview } from './storefront'
 import StorefrontOrders from './storefront-orders'
+import ConfirmDialog from './confirm-dialog'
 import { storefrontImageUrl, uploadStorefrontImage } from './storefront-files'
 import { ensureStorefrontDocTypes, loadStorefrontRecords, publishStorefrontRecords } from './storefront-records'
 import { currentTenantID, rememberDevStorefrontTenant, sitePrefix, storefrontTenantPrefix } from './engine'
@@ -16,6 +17,7 @@ type HeroCopy = { eyebrow: string; title: string; description: string; action: s
 type StoreCopy = { catalogue_eyebrow: string; catalogue_title: string; bag_title: string; checkout_title: string }
 type PaymentSetup = { method: 'bank'|'paybill'|'till'; bank_name: string; paybill?: string; account_number: string; till_number: string; account_id?: string }
 type Settings = { version: 1; business_name: string; slug: string; business_kind: 'dairy'|'bakery'|'general'; primary_color: string; logo?: string; contact_phone: string; contact_email: string; hero: HeroCopy; copy: StoreCopy; payment: PaymentSetup; products: Product[]; flows: Flow[]; published: boolean }
+type PendingConfirm = { title: string; description: string; confirmLabel?: string; onConfirm: () => void }
 
 const kenyanBanks = [
   { name: 'Absa Bank Kenya', paybill: '303030' },
@@ -26,6 +28,51 @@ const kenyanBanks = [
   { name: 'Stanbic Bank Kenya', paybill: '600100' },
   { name: 'Standard Chartered Kenya', paybill: '329329' },
 ]
+
+function BankPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(Math.max(0, kenyanBanks.findIndex((bank) => bank.name === value)))
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const selectedIndex = kenyanBanks.findIndex((bank) => bank.name === value)
+  const selectedLabel = selectedIndex >= 0 ? value : 'Choose a bank'
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); setOpen(false); triggerRef.current?.focus() }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        setActiveIndex((index) => (index + (event.key === 'ArrowDown' ? 1 : -1) + kenyanBanks.length) % kenyanBanks.length)
+      }
+      if (event.key === 'Home') { event.preventDefault(); setActiveIndex(0) }
+      if (event.key === 'End') { event.preventDefault(); setActiveIndex(kenyanBanks.length - 1) }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        const bank = kenyanBanks[activeIndex]
+        if (bank) { onChange(bank.name); setOpen(false); triggerRef.current?.focus() }
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown) }
+  }, [activeIndex, onChange, open])
+
+  return <div className="store-bank-picker" ref={rootRef}>
+    <button ref={triggerRef} type="button" className="store-bank-trigger" role="combobox" aria-label="Bank" aria-expanded={open} aria-controls="store-bank-options" aria-haspopup="listbox" onClick={() => { setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0); setOpen((current) => !current) }}>
+      <span className={selectedIndex < 0 ? 'is-placeholder' : ''}>{selectedLabel}</span><ChevronDown size={17} aria-hidden="true"/>
+    </button>
+    {open && <div className="store-bank-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) { setOpen(false); triggerRef.current?.focus() } }}>
+      <div className="store-bank-menu" role="listbox" id="store-bank-options" aria-label="Choose a bank">
+        <div className="store-bank-menu-heading"><div><b>Choose your bank</b><small>We’ll fill in its M-Pesa Paybill number.</small></div><button type="button" aria-label="Close bank list" onClick={() => { setOpen(false); triggerRef.current?.focus() }}>×</button></div>
+        {kenyanBanks.map((bank, index) => <button type="button" role="option" aria-selected={value === bank.name} className={`store-bank-option${activeIndex === index ? ' is-active' : ''}`} key={bank.name} onMouseEnter={() => setActiveIndex(index)} onClick={() => { onChange(bank.name); setOpen(false); triggerRef.current?.focus() }}><span className="store-bank-monogram" aria-hidden="true">{bank.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2)}</span><span>{bank.name}</span>{value === bank.name && <Check size={17}/>}</button>)}
+      </div>
+    </div>}
+  </div>
+}
 
 const heroDefaults = (kind: Settings['business_kind']): HeroCopy => kind === 'bakery'
   ? { eyebrow: 'BAKED FRESH DAILY', title: 'Fresh bakes.\nCustom cakes.', description: 'Shop today’s bakes or request a custom cake quote for your event.', action: 'Shop bakery' }
@@ -90,6 +137,7 @@ export default function StorefrontWorkspace() {
     return () => window.removeEventListener('popstate', restoreSection)
   }, [])
   const [message, setMessage] = useState('')
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [uploadingProduct, setUploadingProduct] = useState('')
@@ -322,7 +370,7 @@ export default function StorefrontWorkspace() {
             <label><input type="radio" name="store-payment-method" checked={settings.payment.method === 'till'} onChange={() => setSettings((old) => ({ ...old, published: false, payment: { ...old.payment, method: 'till', bank_name: '', account_number: '' } }))}/><span><b>Till number</b><small>Customers pay to your M-Pesa Till.</small></span></label>
           </div>
           {settings.payment.method === 'bank' ? <div className="store-payment-details">
-            <label>Bank<select value={settings.payment.bank_name} onChange={(event) => { const bank = kenyanBanks.find((item) => item.name === event.target.value); setSettings((old) => ({ ...old, published: false, payment: { ...old.payment, bank_name: event.target.value, paybill: bank?.paybill } })) }}><option value="">Choose a bank</option>{kenyanBanks.map((bank) => <option key={bank.name} value={bank.name}>{bank.name}</option>)}</select></label>
+            <label>Bank<BankPicker value={settings.payment.bank_name} onChange={(bankName) => { const bank = kenyanBanks.find((item) => item.name === bankName); setSettings((old) => ({ ...old, published: false, payment: { ...old.payment, bank_name: bankName, paybill: bank?.paybill } })) }}/></label>
             <label>Paybill number<input value={settings.payment.paybill || ''} readOnly placeholder="Choose a bank first"/></label>
             <label>Bank account number<input inputMode="text" autoComplete="off" value={settings.payment.account_number} onChange={(event) => setSettings((old) => ({ ...old, published: false, payment: { ...old.payment, account_number: event.target.value } }))} placeholder="Enter the account number"/></label>
           </div> : settings.payment.method === 'paybill' ? <div className="store-payment-details">
@@ -362,7 +410,7 @@ export default function StorefrontWorkspace() {
           </section>
           <label className="store-product-field">Category<input value={product.category || ''} onChange={(event) => updateProduct(product.id, { category: event.target.value })}/><small>Products in the same category appear together in your shop.</small></label>
           <details className="store-product-more"><summary>More details</summary><label className="store-product-field">Brand<input value={product.brand || ''} onChange={(event) => updateProduct(product.id, { brand: event.target.value })}/></label><label className="store-product-field">Search terms<input placeholder="Words customers may use, separated by commas" value={product.search_terms || ''} onChange={(event) => updateProduct(product.id, { search_terms: event.target.value })}/><small>Add common names, spellings, brands or bundle wording customers search for.</small></label></details>
-          <div className="store-product-danger-zone"><button className="store-product-delete" onClick={() => { if (!window.confirm(`Delete ${product.name || 'this product'}? You can publish the change when you save the storefront.`)) return; setSettings((old) => ({ ...old, published: false, products: old.products.filter((item) => item.id !== product.id) })); setEditingProductId(null) }}><Trash2 size={15}/> Delete product</button></div>
+          <div className="store-product-danger-zone"><button className="store-product-delete" onClick={() => setPendingConfirm({ title: 'Delete product?', description: `Delete “${product.name || 'this product'}” from your storefront? You can publish this change when you save.`, confirmLabel: 'Delete product', onConfirm: () => { setSettings((old) => ({ ...old, published: false, products: old.products.filter((item) => item.id !== product.id) })); setEditingProductId(null) } })}><Trash2 size={15}/> Delete product</button></div>
         </div>
       })()}
     </section>}
@@ -376,15 +424,17 @@ export default function StorefrontWorkspace() {
         const selectedField = flow.fields.find((field) => field.id === editingFieldId)
         const conditionSource = selectedField?.visible_when ? flow.fields.find((field) => field.id === selectedField.visible_when?.field_id) : undefined
         const removeFlow = () => {
-          if (!window.confirm(`Delete “${flow.title || 'this flow'}”? You can save the change with Save changes.`)) return
-          setSettings((old) => ({ ...old, published: false, flows: old.flows.filter((item) => item.id !== flow.id) }))
-          setEditingFlowId(null)
-          setEditingFieldId(null)
+          setPendingConfirm({ title: 'Delete customer flow?', description: `Delete “${flow.title || 'this flow'}”? You can save the change with Save changes.`, confirmLabel: 'Delete flow', onConfirm: () => {
+            setSettings((old) => ({ ...old, published: false, flows: old.flows.filter((item) => item.id !== flow.id) }))
+            setEditingFlowId(null)
+            setEditingFieldId(null)
+          } })
         }
         const removeQuestion = (field: Field) => {
-          if (!window.confirm(`Delete “${field.label || 'this question'}”?`)) return
-          updateFlow(flow.id, { fields: flow.fields.filter((item) => item.id !== field.id) })
-          setEditingFieldId(null)
+          setPendingConfirm({ title: 'Delete question?', description: `Delete “${field.label || 'this question'}” from this flow?`, confirmLabel: 'Delete question', onConfirm: () => {
+            updateFlow(flow.id, { fields: flow.fields.filter((item) => item.id !== field.id) })
+            setEditingFieldId(null)
+          } })
         }
         return <div className="store-flow-detail">
           <button className="store-flow-back" onClick={() => { setEditingFlowId(null); setEditingFieldId(null) }}>← <span>Back to flows</span></button>
@@ -410,5 +460,6 @@ export default function StorefrontWorkspace() {
     {section === 'orders' && <StorefrontOrders/>}
     {section === 'preview' && <div className="storefront-preview"><div className="storefront-preview-note"><span><b>Customer view</b> · Previewing your current draft. Orders and requests are disabled.</span></div>{previewStore.flows.length ? <HojaStorefront key={JSON.stringify([previewStore.business_name, previewStore.business_kind, previewStore.products, previewStore.flows])} previewStore={previewStore}/> : <div className="storefront-preview-empty"><h2>Your storefront is taking shape</h2><p>Add an enabled customer flow to preview checkout alongside your products.</p><button className="primary" onClick={() => setSection('flows')}>Create a customer flow <ArrowUpRight size={15}/></button></div>}</div>}
     {section !== 'preview' && section !== 'orders' && <footer className="store-workspace-footer">{message && <p role="status">{message}</p>}{hasUnsavedChanges && <span className="store-unsaved-indicator" role="status">Unsaved changes</span>}{section === 'business' && displayedURL && settings.published && <div className="store-published-link"><span>{import.meta.env.DEV ? 'Local preview link' : 'Storefront link'}<a href={displayedURL} target="_blank" rel="noreferrer">{displayedURL}<ArrowUpRight size={14}/></a></span><button className="secondary" onClick={() => void copyURL()}><Copy size={15}/>{copied ? 'Copied' : 'Copy link'}</button></div>}<button className="primary" disabled={busy || !hasUnsavedChanges} onClick={() => void publish()}>{busy ? 'Saving…' : storefrontExists ? 'Save changes' : 'Publish storefront'}</button></footer>}
+    <ConfirmDialog open={pendingConfirm !== null} title={pendingConfirm?.title || ''} description={pendingConfirm?.description || ''} confirmLabel={pendingConfirm?.confirmLabel} onCancel={() => setPendingConfirm(null)} onConfirm={() => { const action = pendingConfirm?.onConfirm; setPendingConfirm(null); action?.() }}/>
   </div>
 }

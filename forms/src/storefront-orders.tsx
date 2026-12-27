@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, LoaderCircle, PackageCheck, Phone, RefreshCw, Search, ShoppingBag, WalletCards } from 'lucide-react'
+import ConfirmDialog from './confirm-dialog'
 import { currentTenantID, engine } from './engine'
 import type { PaymentIntent } from './engine'
 import type { StorefrontRecord } from './storefront-records'
@@ -118,6 +119,7 @@ export default function StorefrontOrders() {
   const [paymentRequestKey, setPaymentRequestKey] = useState('')
   const [paymentPhone, setPaymentPhone] = useState('')
   const [paymentBusy, setPaymentBusy] = useState(false)
+  const [confirmCancelOrder, setConfirmCancelOrder] = useState(false)
   const [page, setPage] = useState(0)
   const [sort, setSort] = useState<{ field: SortField; descending: boolean }>({ field: 'placed', descending: true })
 
@@ -338,9 +340,10 @@ export default function StorefrontOrders() {
               {paymentIntent?.state === 'confirmed' ? <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <Check size={15}/>} Record verified payment</button> : !paymentIntent || terminalPaymentStates.has(paymentIntent.state) ? <><label htmlFor="store-order-payment-phone">Customer M-Pesa number</label><input id="store-order-payment-phone" type="tel" autoComplete="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" disabled={paymentBusy}/><button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void sendPaymentPrompt(selected)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <WalletCards size={15}/>} {promptLabel}</button></> : <button type="button" className="store-orders-primary-action" disabled={paymentBusy} onClick={() => void checkPayment(paymentIntent.id, true)}>{paymentBusy ? <LoaderCircle size={15} className="store-orders-spin"/> : <RefreshCw size={15}/>} Check payment status</button>}
             </div>}
           </section>
-          <section className="store-orders-detail-section store-orders-actions"><h3>Next step</h3>{action ? <button type="button" className={`store-orders-primary-action ${isPaymentSucceeded(selected.payment_status) ? '' : 'is-secondary'}`} disabled={savingName === selected.name} onClick={() => void updateStatus(selected, action.next)}>{savingName === selected.name ? <LoaderCircle size={15} className="store-orders-spin"/> : <action.icon size={15}/>} {savingName === selected.name ? 'Saving…' : action.label}</button> : <p className="store-orders-muted">This order is {status.toLocaleLowerCase()}.</p>}{status !== 'Cancelled' && status !== 'Completed' && <button type="button" className="store-orders-cancel-action" disabled={savingName === selected.name} onClick={() => { if (window.confirm(`Cancel order ${selected.reference || selected.name}?`)) void updateStatus(selected, 'Cancelled') }}>Cancel order</button>}</section>
+          <section className="store-orders-detail-section store-orders-actions"><h3>Next step</h3>{action ? <button type="button" className={`store-orders-primary-action ${isPaymentSucceeded(selected.payment_status) ? '' : 'is-secondary'}`} disabled={savingName === selected.name} onClick={() => void updateStatus(selected, action.next)}>{savingName === selected.name ? <LoaderCircle size={15} className="store-orders-spin"/> : <action.icon size={15}/>} {savingName === selected.name ? 'Saving…' : action.label}</button> : <p className="store-orders-muted">This order is {status.toLocaleLowerCase()}.</p>}{status !== 'Cancelled' && status !== 'Completed' && <button type="button" className="store-orders-cancel-action" disabled={savingName === selected.name} onClick={() => setConfirmCancelOrder(true)}>Cancel order</button>}</section>
         </aside>
       </div>
+      <ConfirmDialog open={confirmCancelOrder} title="Cancel this order?" description={`Cancel order ${selected.reference || selected.name}? The customer’s order will be marked cancelled.`} confirmLabel="Cancel order" onCancel={() => setConfirmCancelOrder(false)} onConfirm={() => { setConfirmCancelOrder(false); void updateStatus(selected, 'Cancelled') }}/>
     </section>
   }
 

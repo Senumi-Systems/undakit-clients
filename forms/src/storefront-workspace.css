@@ -66,6 +66,44 @@
 .store-payment-details input,.store-payment-details select { width: 100%; }
 .store-payment-details input[readonly] { color: var(--ws-ink-3); background: var(--ws-surface-2); }
 .store-payment-private { margin: 14px 0 0; }
+.store-payment-details .store-bank-picker { position: relative; min-width: 0; }
+.store-bank-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 13px;
+  color: var(--ws-ink-2);
+  background: var(--ws-paper);
+  border: 1px solid var(--ws-line-2);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+.store-bank-trigger:hover { border-color: var(--ws-line-strong); }
+.store-bank-trigger:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+.store-bank-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.store-bank-trigger > span.is-placeholder { color: var(--ws-ink-3); }
+.store-bank-trigger > svg { flex: 0 0 auto; color: var(--ws-ink-3); transition: transform .16s ease; }
+.store-bank-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.store-bank-backdrop { position: absolute; z-index: 20; top: calc(100% + 7px); right: 0; left: 0; }
+.store-bank-menu { overflow: hidden; padding: 6px; background: var(--ws-paper); border: 1px solid var(--ws-line); border-radius: 10px; box-shadow: 0 14px 34px rgb(15 15 18 / 15%); }
+.store-bank-menu-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 12px; border-bottom: 1px solid var(--ws-line); }
+.store-bank-menu-heading > div { display: grid; gap: 4px; }
+.store-bank-menu-heading b { color: var(--ws-ink); font-size: 13px; font-weight: 650; }
+.store-bank-menu-heading small { color: var(--ws-ink-3); font-size: 11px; font-weight: 400; line-height: 1.4; }
+.store-bank-menu-heading > button { display: none; width: 40px; height: 40px; color: var(--ws-ink-2); background: transparent; border: 0; border-radius: 8px; font-size: 24px; cursor: pointer; }
+.store-bank-menu-heading > button:hover { background: var(--ws-surface-2); }
+.store-bank-option { display: grid; grid-template-columns: 34px minmax(0,1fr) 18px; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 5px 9px; color: var(--ws-ink-2); background: transparent; border: 0; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
+.store-bank-option:hover,.store-bank-option.is-active { background: var(--ws-surface-2); }
+.store-bank-option[aria-selected="true"] { color: var(--ws-ink); font-weight: 650; }
+.store-bank-option > svg { color: var(--ws-action); }
+.store-bank-monogram { display: grid; width: 32px; height: 32px; place-items: center; color: var(--ws-ink-2); background: var(--ws-surface-2); border: 1px solid var(--ws-line); border-radius: 8px; font-size: 10px; font-weight: 700; letter-spacing: .02em; }
 .store-loading-skeleton { display: grid; gap: 16px; max-width: 680px; padding: 22px 0; }
 .store-loading-skeleton span { display: block; height: 42px; border-radius: 6px; background: linear-gradient(90deg, var(--ws-surface-2) 25%, var(--ws-line) 45%, var(--ws-surface-2) 65%); background-size: 220% 100%; animation: store-skeleton 1.25s ease-in-out infinite; }
 .store-loading-skeleton span:first-child { width: 38%; height: 26px; }
@@ -187,6 +225,11 @@
 .store-empty-products .secondary { margin-top: 4px; }
 @media (max-width: 900px) { .store-builder-layout { grid-template-columns: minmax(0,1fr) 200px; gap: 16px; } }
 @media (max-width: 680px) {
+  .store-bank-backdrop { position: fixed; z-index: 1001; inset: 0; display: flex; align-items: flex-end; padding: 12px; background: rgb(15 15 18 / 42%); backdrop-filter: blur(2px); }
+  .store-bank-menu { width: 100%; max-height: min(78vh, 540px); overflow-y: auto; padding: 8px; border-radius: 16px; box-shadow: 0 22px 70px rgb(15 15 18 / 20%); }
+  .store-bank-menu-heading { padding: 7px 5px 12px 10px; }
+  .store-bank-menu-heading > button { display: grid; place-items: center; }
+  .store-bank-option { min-height: 52px; padding-inline: 10px; }
   .store-payment-options,.store-payment-details { grid-template-columns: 1fr; }
   .store-builder-layout { display: block; margin-top: 20px; }
   .store-builder-layout .section-title { align-items: flex-start; }

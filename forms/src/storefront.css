@@ -180,6 +180,7 @@
 .hoja-empty-bag h2{margin:0;font-size:20px;line-height:1.35}
 .hoja-empty-bag .primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;text-decoration:none}
 .hoja-mobile-bag{display:flex;position:fixed;left:50%;right:auto;bottom:calc(16px + env(safe-area-inset-bottom));z-index:30;transform:translateX(-50%);width:min(560px,calc(100% - 28px));max-width:none;margin:0;min-height:52px;box-sizing:border-box}
+.hoja-page a.hoja-mobile-bag,.hoja-page a.hoja-mobile-bag:visited{color:var(--hoja-on-brand,#fff);text-decoration:none}
 .hoja-page:has(.hoja-mobile-bag){padding-bottom:86px}
 @media(max-width:700px){
   .hoja-hero,.hoja-hero.compact{padding:22px 0 10px}
@@ -258,3 +259,61 @@
 .hoja-add-product{display:grid;place-content:center;justify-items:center;gap:6px;min-height:180px;padding:20px;color:var(--ws-ink);background:transparent;border:2px dashed #8A8D96;border-radius:10px;font:inherit;font-size:14px;cursor:pointer}
 .hoja-add-product span{color:var(--ws-ink-3);font-size:12px}.hoja-add-product:hover{border-color:#0F0F12;background:#0F0F1208}
 .hoja-look-bold .hoja-edit-controls button{background:none;color:var(--ws-ink)}
+
+/* Compact catalogue cards keep browsing dense while the product detail page stays spacious. */
+@media (min-width: 701px) {
+  .hoja-product-grid,
+  .hoja-products.few-products .hoja-product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 240px));
+    justify-content: start;
+    gap: 14px;
+  }
+
+  .hoja-products.few-products:has(.hoja-product:only-child) .hoja-product-grid {
+    grid-template-columns: minmax(210px, 240px);
+    justify-content: start;
+  }
+
+  .hoja-product-art,
+  .hoja-products.few-products .hoja-product-art {
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+
+  .hoja-product-copy { padding: 13px; }
+  .hoja-product h3 { font-size: 16px; }
+  .hoja-product-copy > p { min-height: 0; font-size: 13px; line-height: 1.45; }
+}
+
+@media (max-width: 700px) {
+  .hoja-product-grid,
+  .hoja-products.few-products .hoja-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .hoja-products.few-products:has(.hoja-product:only-child) .hoja-product-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hoja-product-art,
+  .hoja-products.few-products .hoja-product-art {
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+
+  .hoja-product-copy { padding: 10px; }
+  .hoja-product h3 { font-size: 15px; }
+  .hoja-product-copy > p { min-height: 0; font-size: 12px; line-height: 1.4; }
+  .hoja-pack { align-items: stretch; flex-direction: column; gap: 8px; }
+  .hoja-pack > span { width: 100%; min-width: 0; }
+  .hoja-pack > button { width: 100%; min-height: 44px; padding: 8px; }
+}
+
+@media (max-width: 380px) {
+  .hoja-product-grid,
+  .hoja-products.few-products .hoja-product-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

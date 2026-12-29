@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, LoaderCircle, PackageCheck, Phone, RefreshCw, Search, ShoppingBag, WalletCards } from 'lucide-react'
 import ConfirmDialog from './confirm-dialog'
 import { currentTenantID, engine } from './engine'
+import { subscribeToStorefrontOrderChanges } from './storefront-realtime'
 import type { PaymentIntent } from './engine'
 import type { StorefrontRecord } from './storefront-records'
 
@@ -142,6 +143,22 @@ export default function StorefrontOrders() {
   }, [])
 
   useEffect(() => { void refresh() }, [refresh])
+
+  useEffect(() => {
+    let refreshTimer: number | undefined
+    const unsubscribe = subscribeToStorefrontOrderChanges(() => {
+      window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => {
+        void loadOrders().then(setOrders).catch(() => {
+          // Keep the last visible orders; the next realtime event or manual refresh retries.
+        })
+      }, 120)
+    })
+    return () => {
+      window.clearTimeout(refreshTimer)
+      unsubscribe()
+    }
+  }, [])
 
   const counts = useMemo(() => ({
     all: orders.length,
@@ -303,7 +320,7 @@ export default function StorefrontOrders() {
     const action = nextAction(status)
     const paymentLabel = orderPaymentLabel(paymentIntent, selected.payment_status, status)
     const paymentClass = orderPaymentClass(paymentIntent, selected.payment_status)
-    const receivedAt = dateLabel(selected.creation || selected.modified)
+    const receivedAt = dateLabel(selected.creation)
     const promptLabel = `Send ${money(selected.total, selected.currency)} prompt`
     const paymentMessage = paymentIntent?.state === 'pending'
       ? 'Prompt sent. Waiting for the customer to enter their PIN.'
@@ -359,9 +376,9 @@ export default function StorefrontOrders() {
     {!loading && !error && orders.length > 0 && visibleOrders.length === 0 && <div className="store-orders-empty store-orders-no-results"><h3>No matching orders</h3><p>Try another search or choose a different status.</p><button className="secondary" onClick={() => { setQuery(''); setFilter('all') }}>Clear filters</button></div>}
     {!loading && !error && pageOrders.length > 0 && <div className="store-orders-table-wrap">
       <table className="store-orders-table"><thead><tr>{([{ field: 'order', label: 'Order' }, { field: 'customer', label: 'Customer' }, { field: 'items', label: 'Items' }, { field: 'total', label: 'Total' }, { field: 'status', label: 'Status' }, { field: 'placed', label: 'Placed' }] as const).map(({ field, label }) => <th key={field} aria-sort={sort.field === field ? sort.descending ? 'descending' : 'ascending' : 'none'}><button type="button" className="store-orders-sort" onClick={() => toggleSort(field)}>{label}{sort.field === field && <span aria-hidden="true">{sort.descending ? ' ↓' : ' ↑'}</span>}</button></th>)}<th>M-Pesa code</th><th>Details</th></tr></thead>
-        <tbody>{pageOrders.map((order) => { const status = safeStatus(String(order.status || 'Submitted')); const items = asItems(order.items_json); const itemCount = items.reduce((total, item) => total + (Number(item.quantity) || 0), 0); return <tr key={order.name} tabIndex={0} aria-label={`Open order ${order.reference || order.name}`} onClick={() => setSelectedName(order.name)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedName(order.name) } }}><td><b>{order.reference || order.name}</b><small>{order.fulfilment_method || 'Fulfilment not set'}</small></td><td><b>{order.contact_name || 'Customer'}</b><small>{order.contact_phone || 'No phone provided'}</small></td><td>{itemCount} item{itemCount === 1 ? '' : 's'}</td><td className="store-orders-money">{money(order.total, order.currency)}</td><td><span className={`store-order-status ${statusClass(status)}`}>{statusLabel(status)}</span></td><td className="store-orders-date">{dateLabel(order.creation || order.modified)}</td><td className="store-orders-code">{order.evidence || '—'}</td><td><ChevronRight size={16}/></td></tr> })}</tbody>
+        <tbody>{pageOrders.map((order) => { const status = safeStatus(String(order.status || 'Submitted')); const items = asItems(order.items_json); const itemCount = items.reduce((total, item) => total + (Number(item.quantity) || 0), 0); return <tr key={order.name} tabIndex={0} aria-label={`Open order ${order.reference || order.name}`} onClick={() => setSelectedName(order.name)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedName(order.name) } }}><td><b>{order.reference || order.name}</b><small>{order.fulfilment_method || 'Fulfilment not set'}</small></td><td><b>{order.contact_name || 'Customer'}</b><small>{order.contact_phone || 'No phone provided'}</small></td><td>{itemCount} item{itemCount === 1 ? '' : 's'}</td><td className="store-orders-money">{money(order.total, order.currency)}</td><td><span className={`store-order-status ${statusClass(status)}`}>{statusLabel(status)}</span></td><td className="store-orders-date">{dateLabel(order.creation)}</td><td className="store-orders-code">{order.evidence || '—'}</td><td><ChevronRight size={16}/></td></tr> })}</tbody>
       </table>
-      <div className="store-orders-mobile-list">{pageOrders.map((order) => { const status = safeStatus(String(order.status || 'Submitted')); const items = asItems(order.items_json); const itemCount = items.reduce((total, item) => total + (Number(item.quantity) || 0), 0); const received = dateLabel(order.creation || order.modified); const attempt = readPaymentAttempt(order.name); return <button type="button" className="store-product-row store-orders-mobile-card" key={order.name} onClick={() => setSelectedName(order.name)}><span className="store-product-placeholder store-orders-row-mark"><ShoppingBag size={19}/></span><span className="store-product-row-copy"><b>{order.reference || order.name}</b><small>{[order.contact_name || 'Customer', `${itemCount} item${itemCount === 1 ? '' : 's'}`, money(order.total, order.currency), received].filter(Boolean).join(' · ')}</small><span className="store-orders-mobile-card-statuses"><span className={`store-product-state ${statusClass(status)}`}>{statusLabel(status)}</span><span className={`store-product-state ${orderPaymentClass(attempt, order.payment_status)}`}>{orderPaymentLabel(attempt, order.payment_status, status)}</span></span>{order.evidence && <small className="store-orders-mobile-code">M-Pesa code: {order.evidence}</small>}</span><ChevronRight size={16} aria-hidden="true"/></button> })}</div>
+      <div className="store-orders-mobile-list">{pageOrders.map((order) => { const status = safeStatus(String(order.status || 'Submitted')); const items = asItems(order.items_json); const itemCount = items.reduce((total, item) => total + (Number(item.quantity) || 0), 0); const received = dateLabel(order.creation); const attempt = readPaymentAttempt(order.name); return <button type="button" className="store-product-row store-orders-mobile-card" key={order.name} onClick={() => setSelectedName(order.name)}><span className="store-product-placeholder store-orders-row-mark"><ShoppingBag size={19}/></span><span className="store-product-row-copy"><b>{order.reference || order.name}</b><small>{[order.contact_name || 'Customer', `${itemCount} item${itemCount === 1 ? '' : 's'}`, money(order.total, order.currency), received].filter(Boolean).join(' · ')}</small><span className="store-orders-mobile-card-statuses"><span className={`store-product-state ${statusClass(status)}`}>{statusLabel(status)}</span><span className={`store-product-state ${orderPaymentClass(attempt, order.payment_status)}`}>{orderPaymentLabel(attempt, order.payment_status, status)}</span></span>{order.evidence && <small className="store-orders-mobile-code">M-Pesa code: {order.evidence}</small>}</span><ChevronRight size={16} aria-hidden="true"/></button> })}</div>
     </div>}
     {!loading && !error && pageOrders.length > 0 && totalPages > 1 && <div className="store-orders-pagination"><p className="store-orders-count">Showing {page * TABLE_PAGE_SIZE + 1}–{Math.min((page + 1) * TABLE_PAGE_SIZE, visibleOrders.length)} of {visibleOrders.length} orders</p><div><button type="button" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}><ChevronLeft size={15}/> Previous</button><span>{page + 1} / {totalPages}</span><button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}>Next <ChevronRight size={15}/></button></div></div>}
   </section>

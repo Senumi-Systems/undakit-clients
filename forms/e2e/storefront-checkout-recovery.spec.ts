@@ -84,6 +84,28 @@ async function addAndFillOrder(page: Page) {
   await page.getByLabel('Pickup or delivery').selectOption('Pickup')
 }
 
+test('catalogue cards stay compact and open a larger product view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openStore(page, 'pending', categoryProducts)
+
+  const grid = page.locator('.hoja-product-grid')
+  const card = page.locator('.hoja-product').first()
+  await expect(card).toBeVisible()
+  const desktopCardWidth = await card.evaluate((element) => element.getBoundingClientRect().width)
+  expect(desktopCardWidth).toBeLessThanOrEqual(240)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const columnCount = await grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length)
+  expect(columnCount).toBe(2)
+  const cardWidth = await card.evaluate((element) => element.getBoundingClientRect().width)
+
+  await page.locator('.hoja-product-art').first().click()
+  const detailArt = page.locator('.hoja-detail-art')
+  await expect(detailArt).toBeVisible()
+  const detailWidth = await detailArt.evaluate((element) => element.getBoundingClientRect().width)
+  expect(detailWidth).toBeGreaterThan(cardWidth)
+})
+
 test('checkout reviews amount and recipient before prompt and resumes the same pending order after reload', async ({ page }) => {
   const harness = await openStore(page, 'pending')
   await expect(page.getByRole('searchbox', { name: 'Search products, brands, or options' })).toHaveCount(0)
@@ -231,7 +253,7 @@ test('category-driven store search covers brand, merchant terms, denomination, a
   expect(new URL(productURL!).pathname).toMatch(/^\/s\/site-checkout-test\/shop\/checkout-mini\/products\//)
   await page.goto(productURL!)
   await expect(page.getByRole('heading', { name: 'Airtime', exact: true })).toBeVisible()
-  await expect(page.locator('.hoja-detail-art svg')).toBeVisible()
+  await expect(page.locator('.hoja-detail-fallback')).toBeVisible()
   await expect(page.getByText('Amount charged:', { exact: false })).toContainText('KSh 95')
   await page.getByRole('radio').nth(1).check()
   await expect(page.getByRole('button', { name: 'Add to bag · KSh 190' })).toBeVisible()

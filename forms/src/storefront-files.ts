@@ -1,12 +1,9 @@
+import { sitePrefix } from './engine'
+
 export type StorefrontImageFile = { path: string; key: string; filename: string; mime_type: string; size: number }
 
 const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const maxImageBytes = 8 * 1024 * 1024
-
-function tenantPrefix(): string {
-  const match = location.pathname.match(/^\/s\/([^/]+)/)
-  return match ? `/s/${match[1]}` : ''
-}
 
 export function storefrontImageUrl(value: string): string | undefined {
   if (/^(https?:)?\/\//i.test(value)) {
@@ -17,7 +14,7 @@ export function storefrontImageUrl(value: string): string | undefined {
   }
   if (/^(\/s\/[^/]+)?\/api\/v1\/public\/files\//.test(value)) return value
   const key = value.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')
-  return `${tenantPrefix()}/api/v1/public/files/${key}`
+  return `${sitePrefix()}/api/v1/public/files/${key}`
 }
 
 export async function uploadStorefrontImage(file: File): Promise<StorefrontImageFile> {
@@ -29,7 +26,7 @@ export async function uploadStorefrontImage(file: File): Promise<StorefrontImage
   form.append('fieldtype', 'Attach Image')
   form.append('accept', 'image/jpeg,image/png,image/webp')
   const csrf = document.cookie.match(/(?:^|;\s*)undakit_csrf=([^;]*)/)?.[1]
-  const response = await fetch(`${tenantPrefix()}/api/v1/upload`, {
+  const response = await fetch(`${sitePrefix()}/api/v1/upload`, {
     method: 'POST',
     credentials: 'include',
     headers: csrf ? { 'X-Undakit-CSRF-Token': decodeURIComponent(csrf) } : {},

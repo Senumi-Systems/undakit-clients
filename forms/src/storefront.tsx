@@ -231,7 +231,7 @@ export default function HojaStorefront({ previewStore, editor, initialData }: { 
     return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => ({ name, count }))
   }, [store])
   const storeShape = store ? store.products.length <= 1 ? 'single_product' as const : categories.length > 1 ? 'category_driven' as const : 'small_variants' as const : 'single_product' as const
-  const showDiscoveryControls = Boolean(store && store.products.length >= 5)
+  const showDiscoveryControls = Boolean(store && store.products.length > 1)
   // Keep discovery state shareable and stable across refreshes without changing
   // the path or disturbing any unrelated query parameters.
   useEffect(() => {
@@ -296,7 +296,7 @@ export default function HojaStorefront({ previewStore, editor, initialData }: { 
       const activeCategory = showDiscoveryControls ? categoryFilter : ''
       return (activeAvailability === 'all' || availablePacks.length > 0)
         && matchingPacks.length > 0
-        && (!activeCategory || product.category === activeCategory)
+        && (!activeCategory || product.category?.trim() === activeCategory)
         && (!activeQuery || [...searchValues, ...optionalTerms].some((value) => value.toLocaleLowerCase().includes(activeQuery)))
     })
     const activeSort = showDiscoveryControls ? sortOrder : 'featured'

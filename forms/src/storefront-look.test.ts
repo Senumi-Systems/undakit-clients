@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyLook, brandColors, contrast, headingFont, storefrontLook, storefrontPageProps } from './storefront-look'
 import { storefrontImageUrl } from './storefront-files'
+import { setResolvedStorefrontTenant } from './engine'
 
 describe('storefront look', () => {
   it('keeps the original design for shops without a saved or known look', () => {
@@ -32,7 +33,10 @@ describe('storefront look', () => {
   })
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  setResolvedStorefrontTenant('')
+})
 
 describe('storefront photos', () => {
   it('uses only the path of a same-host photo and rejects other hosts', () => {
@@ -40,5 +44,12 @@ describe('storefront photos', () => {
     const path = '/s/shop/api/v1/public/files/sites/shop/files/cover.png'
     expect(storefrontImageUrl(`https://${location.host}${path}`)).toBe(path)
     expect(storefrontImageUrl(`https://elsewhere.example${path}`)).toBeUndefined()
+  })
+
+  it('uses the Engine-resolved tenant path for storefronts on custom domains', () => {
+    vi.stubGlobal('location', { origin: 'https://shop.test', host: 'shop.test', pathname: '/' })
+    setResolvedStorefrontTenant('site-custom')
+
+    expect(storefrontImageUrl('sites/site-custom/files/2026/12/logo.png')).toBe('/s/site-custom/api/v1/public/files/sites/site-custom/files/2026/12/logo.png')
   })
 })

@@ -181,8 +181,9 @@
 .hoja-empty-bag .primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;text-decoration:none}
 .hoja-mobile-bag{display:flex;position:fixed;left:50%;right:auto;bottom:calc(16px + env(safe-area-inset-bottom));z-index:30;transform:translateX(-50%);width:min(560px,calc(100% - 28px));max-width:none;margin:0;min-height:52px;box-sizing:border-box}
 .hoja-page a.hoja-mobile-bag,.hoja-page a.hoja-mobile-bag:visited{color:var(--hoja-on-brand,#fff);text-decoration:none}
-.hoja-page:has(.hoja-mobile-bag){padding-bottom:86px}
+@media(min-width:701px){.hoja-mobile-bag{display:none}}
 @media(max-width:700px){
+  .hoja-page:has(.hoja-mobile-bag){padding-bottom:86px}
   .hoja-hero,.hoja-hero.compact{padding:22px 0 10px}
   .hoja-hero h1,.hoja-hero.compact h1{font-size:clamp(28px,8vw,36px);line-height:1.08}
   .hoja-hero>div:first-child>p:not(.eyebrow){font-size:14px;margin-top:8px}
